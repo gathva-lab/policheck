@@ -60,8 +60,7 @@ describe('POST /api/maintenance/parlamentarios/importar', () => {
     expect(h.rpc).toHaveBeenCalledTimes(1);
     expect(h.rpc).toHaveBeenCalledWith('importar_parlamentarios');
     expect(h.from).not.toHaveBeenCalled();
-    expect(body).toMatchObject({
-      ok: true,
+    expect(body).toEqual({
       creados: 15,
       vinculados: 31,
       totalPoliticos: 46,

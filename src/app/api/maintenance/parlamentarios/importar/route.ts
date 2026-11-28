@@ -67,7 +67,7 @@ export async function POST(request: Request) {
       );
     }
 
-    return NextResponse.json({ ok: true, ...(data ?? {}) });
+    return NextResponse.json((data ?? {}) as Record<string, unknown>);
   } catch (error) {
     console.error('[importar-parlamentarios] Error inesperado:', error);
     return NextResponse.json(
