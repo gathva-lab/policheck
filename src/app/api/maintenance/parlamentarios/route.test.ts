@@ -260,6 +260,53 @@ describe('GET /api/maintenance/parlamentarios', () => {
     expect(body.conteo).toBe(1);
     expect(body.encodingSospechoso).toBe(false);
   });
+
+  it('incluye un bloque diagnostico con los faltantes por importar', async () => {
+    h.tablas.parliamentarians.push(
+      {
+        parl_id: '101',
+        nombre: 'Ana Uno',
+        nombre_normalizado: 'ana uno',
+        politician_id: 'politico-1',
+        match_confirmado: true,
+      },
+      {
+        parl_id: '102',
+        nombre: 'Beto Dos',
+        nombre_normalizado: 'beto dos',
+        politician_id: null,
+        match_confirmado: false,
+      },
+      {
+        parl_id: '103',
+        nombre: 'Carla Tres',
+        nombre_normalizado: 'carla tres',
+        politician_id: null,
+        match_confirmado: false,
+      }
+    );
+    h.tablas.politicians.push(
+      { id: 'politico-1', full_name: 'Ana Uno', political_party: 'P.S.', parl_id: '101' },
+      { id: 'politico-2', full_name: 'Beto Dos', political_party: 'U.D.I.', parl_id: '102' },
+      { id: 'politico-3', full_name: 'Sin Padrón', political_party: null, parl_id: null }
+    );
+    const { GET } = await import('./route');
+
+    const response = await GET();
+    const body = (await response.json()) as {
+      diagnostico?: Record<string, unknown>;
+    };
+
+    expect(response.status).toBe(200);
+    expect(body.diagnostico).toMatchObject({
+      totalParlamentarios: 3,
+      vinculados: 1,
+      sinVincular: 2,
+      totalPoliticos: 3,
+      politicosDelPadron: 2,
+      faltanPorImportar: ['103'],
+    });
+  });
 });
 
 describe('PATCH /api/maintenance/parlamentarios', () => {

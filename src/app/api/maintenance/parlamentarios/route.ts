@@ -40,6 +40,7 @@ interface PoliticoRow {
   id: string;
   full_name: string;
   political_party: string | null;
+  parl_id: string | null;
 }
 
 function supabaseAdmin() {
@@ -190,7 +191,7 @@ export async function GET() {
   let politicos: PoliticoRow[] = [];
   const { data: politicosData, error: errorPoliticos } = await db
     .from('politicians')
-    .select('id, full_name, political_party')
+    .select('id, full_name, political_party, parl_id')
     .order('full_name', { ascending: true });
 
   if (errorPoliticos) {
@@ -224,6 +225,29 @@ export async function GET() {
   }
   const nombrePolitico = new Map(politicos.map((politico) => [politico.id, politico.full_name]));
 
+  const parlIdsConPolitico = new Set(
+    politicos
+      .map((politico) => politico.parl_id)
+      .filter((parlId): parlId is string => Boolean(parlId))
+  );
+  const vinculados = filas.filter((fila) => fila.politician_id !== null).length;
+  const sinVincular = filas.length - vinculados;
+  const faltanPorImportar = filas
+    .filter((fila) => !fila.politician_id && !parlIdsConPolitico.has(fila.parl_id))
+    .map((fila) => fila.parl_id)
+    .sort();
+
+  // Estado del padrón sin abrir la base de datos: distingue los ya vinculados,
+  // los que solo necesitan confirmar el vínculo y los que faltan por importar.
+  const diagnostico = {
+    totalParlamentarios: filas.length,
+    vinculados,
+    sinVincular,
+    totalPoliticos: politicos.length,
+    politicosDelPadron: politicos.filter((politico) => Boolean(politico.parl_id)).length,
+    faltanPorImportar,
+  };
+
   const parlamentarios = filas.map((fila) => {
     const sugerencia = sugerenciaPorParl.get(fila.parl_id);
     return {
@@ -243,6 +267,7 @@ export async function GET() {
     total: parlamentarios.length,
     conteo: filas.length,
     encodingSospechoso: filas.some(tieneEncodingSospechoso),
+    diagnostico,
     parlamentarios,
   });
 }
