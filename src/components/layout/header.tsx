@@ -50,6 +50,9 @@ export async function Header() {
           <Link href="/parlamentarios" className="hover:text-foreground transition-colors">
             Parlamentarios
           </Link>
+          <Link href="/partidos" className="hover:text-foreground transition-colors">
+            Partidos
+          </Link>
         </nav>
 
         {/* Acciones */}

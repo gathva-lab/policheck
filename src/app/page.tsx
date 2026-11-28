@@ -103,6 +103,10 @@ export default async function Home() {
             <Link href="/como-funciona" className="underline-offset-4 hover:text-foreground hover:underline">
               Cómo medimos
             </Link>
+            <span className="mx-2">·</span>
+            <Link href="/partidos" className="underline-offset-4 hover:text-foreground hover:underline">
+              Ver partidos y senadores del padrón
+            </Link>
           </p>
         </div>
 
