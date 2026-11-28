@@ -49,6 +49,7 @@ Opcionales futuras: `DEEPSEEK_API_KEY`, `NVIDIA_API_KEY`.
 
 Notas de compatibilidad:
 
+- Cloudflare Workers limita los subrequests por petición (50 en el plan gratuito). Cualquier bucle que haga una consulta por fila fallará con más de ~16 elementos. Las operaciones masivas van en una función RPC: por ejemplo, `importar_parlamentarios` crea y vincula todo el padrón en una sola transacción y un solo subrequest.
 - El route handler `src/app/api/analyze/route.ts` mantiene `runtime = 'nodejs'`; OpenNext lo soporta gracias a `nodejs_compat`.
 - La optimización de imágenes de Next no corre en Workers: `next.config.ts` usa `images.unoptimized: true`. Si se necesita optimización, usar las transformaciones de imagen de Cloudflare.
 - `@opennextjs/cloudflare` está fijado en `1.15.0` porque es la última versión compatible con `next@15.4.10` (versiones posteriores requieren `next >= 15.5.x`).
