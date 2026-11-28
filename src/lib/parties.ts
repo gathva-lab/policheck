@@ -14,8 +14,8 @@ export interface SenadorPadron {
   partido: string | null;
 }
 
-export interface PartidoConSenadores extends Partido {
-  senadores: SenadorPadron[];
+export interface PartidoConSenadores<T extends SenadorPadron = SenadorPadron> extends Partido {
+  senadores: T[];
 }
 
 export const PARTIDOS: readonly Partido[] = [
@@ -74,9 +74,9 @@ function coincideConPartido(senador: SenadorPadron, partido: Partido): boolean {
 // Devuelve siempre los diez partidos del catálogo, en el orden de la tabla del
 // padrón, con los senadores que declaran esa tienda. Un partido sin senadores
 // aparece con lista vacía, nunca se omite.
-export function agruparSenadoresPorPartido(
-  senadores: readonly SenadorPadron[]
-): PartidoConSenadores[] {
+export function agruparSenadoresPorPartido<T extends SenadorPadron>(
+  senadores: readonly T[]
+): PartidoConSenadores<T>[] {
   return PARTIDOS.map((partido) => ({
     ...partido,
     senadores: senadores.filter((senador) => coincideConPartido(senador, partido)),
