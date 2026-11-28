@@ -174,6 +174,52 @@ export default function ComoFuncionaPage() {
           </section>
 
           <section>
+            <h2 className="text-xl font-semibold md:text-2xl">
+              De dónde salen los datos de políticos y partidos
+            </h2>
+            <p className="mt-3 leading-relaxed text-muted-foreground">
+              Los políticos que aparecen como senadores y los partidos que se muestran en{' '}
+              <Link href="/partidos" className="text-primary underline-offset-4 hover:underline">
+                /partidos
+              </Link>{' '}
+              provienen del padrón público de senadores vigentes del Senado de Chile:
+              {' '}
+              <a
+                href="https://tramitacion.senado.cl/wspublico/senadores_vigentes.php"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-primary underline underline-offset-2"
+              >
+                tramitacion.senado.cl/wspublico/senadores_vigentes.php
+              </a>
+              . La fuente se consulta al sincronizar el padrón; la fecha de cada
+              actualización queda registrada en el campo{' '}
+              <code className="font-mono text-sm">updated_at</code> de cada parlamentario
+              (referencia de revisión: 28 de noviembre de 2026).
+            </p>
+            <ul className="mt-3 list-disc space-y-2 pl-5 leading-relaxed text-muted-foreground">
+              <li>
+                Cada político muestra su partido tal como lo declara la fuente. La
+                abreviatura del Senado se normaliza a su nombre oficial solo para
+                mostrarla de forma consistente.
+              </li>
+              <li>
+                PoliCheck no clasifica ideologías ni espectros políticos, y no asigna
+                oficialismo u oposición. Esos juicios requieren una fuente y un criterio
+                editorial que no forman parte de estos datos.
+              </li>
+              <li>
+                Si la fuente no declara partido, se muestra «Independiente» o «Sin dato»
+                según corresponda, sin inferirlo por el nombre ni por otras señales.
+              </li>
+              <li>
+                Los análisis de discurso no dependen del partido: se evalúa el contenido
+                de lo que se afirma, no la militancia de quien lo dice.
+              </li>
+            </ul>
+          </section>
+
+          <section>
             <h2 className="text-xl font-semibold md:text-2xl">Límites conocidos</h2>
             <ul className="mt-3 list-disc space-y-2 pl-5 leading-relaxed text-muted-foreground">
               <li>La inteligencia artificial se equivoca.</li>
