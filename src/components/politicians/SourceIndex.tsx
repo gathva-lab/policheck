@@ -160,7 +160,7 @@ export function SourceIndex({ sources, selectedId, onSelect, className }: Source
       </CardHeader>
       <div
         id="source-index-contenido"
-        className={cn(!abiertoMovil && 'hidden lg:block')}
+        className={cn(total > 0 && !abiertoMovil && 'hidden lg:block')}
       >
         <CardContent className="space-y-4 pt-4">
           {total === 0 ? (
