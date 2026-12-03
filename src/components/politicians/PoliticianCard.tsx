@@ -9,6 +9,8 @@ interface Politician {
     political_party: string;
     position: string;
     profile_image_url: string | null;
+    image_source?: string | null;
+    image_credit_url?: string | null;
     veracity_score?: number | null;
 }
 
@@ -64,19 +66,42 @@ function getPartyColor(party: string): string {
 }
 
 export function PoliticianCard({ politician }: PoliticianCardProps) {
+    const showAttribution =
+        politician.image_source === "wikidata" && politician.image_credit_url;
+
     return (
-        <Link href={`/politicos/${politician.id}`} className="group block focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 rounded-2xl">
+        <div className="group block">
             <Card className="overflow-hidden border border-border/60 bg-card hover:border-primary/40 hover:shadow-lg hover:shadow-primary/5 transition-all duration-300 group-hover:-translate-y-0.5">
                 <div className="flex items-start gap-4 p-5">
-                    <PoliticianAvatar
-                        name={politician.full_name}
-                        imageUrl={politician.profile_image_url}
-                        size={64}
-                        className="border-2"
-                    />
+                    <div className="flex shrink-0 flex-col items-center gap-1">
+                        <Link
+                            href={`/politicos/${politician.id}`}
+                            className="rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                        >
+                            <PoliticianAvatar
+                                name={politician.full_name}
+                                imageUrl={politician.profile_image_url}
+                                size={64}
+                                className="border-2"
+                            />
+                        </Link>
+                        {showAttribution ? (
+                            <a
+                                href={politician.image_credit_url!}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="max-w-[80px] text-center text-[10px] leading-tight text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                            >
+                                Imagen: Wikimedia Commons
+                            </a>
+                        ) : null}
+                    </div>
 
                     {/* Info */}
-                    <div className="flex-1 min-w-0">
+                    <Link
+                        href={`/politicos/${politician.id}`}
+                        className="flex-1 min-w-0 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                    >
                         <h3 className="font-semibold text-base leading-tight truncate group-hover:text-primary transition-colors">
                             {politician.full_name}
                         </h3>
@@ -89,9 +114,9 @@ export function PoliticianCard({ politician }: PoliticianCardProps) {
                             </span>
                             <VeracityBadge score={politician.veracity_score} />
                         </div>
-                    </div>
+                    </Link>
                 </div>
             </Card>
-        </Link>
+        </div>
     );
 }
