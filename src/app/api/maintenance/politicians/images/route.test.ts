@@ -110,6 +110,7 @@ const h = vi.hoisted(() => {
 const w = vi.hoisted(() => ({
   buscar: vi.fn(),
   obtener: vi.fn(),
+  lote: vi.fn(),
 }));
 
 vi.mock('@supabase/supabase-js', () => ({
@@ -121,6 +122,7 @@ vi.mock('@/lib/external/wikidata', async (importOriginal) => {
   return {
     ...actual,
     buscarEntidadDetallada: w.buscar,
+    buscarImagenesEnLote: w.lote,
     obtenerImagen: w.obtener,
     dormir: vi.fn().mockResolvedValue(undefined),
   };
@@ -152,6 +154,8 @@ beforeEach(() => {
   h.reset();
   w.buscar.mockReset();
   w.obtener.mockReset();
+  w.lote.mockReset();
+  w.lote.mockResolvedValue(new Map());
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://supabase.test';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role';
   process.env.SWEEP_KEY = 'sweep-key';
@@ -274,6 +278,67 @@ describe('POST /api/maintenance/politicians/images', () => {
       wikidata_id: 'Q6068190',
       image_credit_url:
         'https://commons.wikimedia.org/wiki/File:Yasna%20Provoste%20Campillay.jpg',
+    });
+  });
+
+  it('usa el resultado SPARQL del lote sin buscar individualmente', async () => {
+    agregarPendiente('politico-1', '2026-01-01', 'Iván Moreira Barros');
+    w.lote.mockResolvedValue(
+      new Map([
+        [
+          'Iván Moreira',
+          {
+            qid: 'Q5788711',
+            imagen: 'Iván Moreira.jpg',
+            descripcion: 'senador chileno',
+          },
+        ],
+      ])
+    );
+    const { POST } = await import('./route');
+
+    const response = await POST(solicitud());
+    const body = (await response.json()) as Record<string, unknown>;
+
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({ procesados: 1, conImagen: 1 });
+    expect(w.buscar).not.toHaveBeenCalled();
+    expect(w.obtener).not.toHaveBeenCalled();
+    expect(h.tablas.politicians[0]).toMatchObject({
+      wikidata_id: 'Q5788711',
+      image_source: 'wikidata',
+    });
+  });
+
+  it('con reintentarSinImagen procesa filas que ya tienen Q-ID', async () => {
+    agregarPendiente('politico-1', '2026-01-01', 'Yasna Provoste');
+    Object.assign(h.tablas.politicians[0], {
+      wikidata_id: 'Q6068190',
+      image_source: 'wikidata',
+    });
+    w.lote.mockResolvedValue(
+      new Map([
+        [
+          'Yasna Provoste',
+          {
+            qid: 'Q6068190',
+            imagen: 'Yasna Provoste Campillay.jpg',
+            descripcion: 'senadora chilena',
+          },
+        ],
+      ])
+    );
+    const { POST } = await import('./route');
+
+    const normal = await POST(solicitud());
+    expect(await normal.json()).toMatchObject({ procesados: 0 });
+
+    const reintento = await POST(solicitud({ reintentarSinImagen: true }));
+    const body = (await reintento.json()) as Record<string, unknown>;
+
+    expect(body).toMatchObject({ procesados: 1, conImagen: 1 });
+    expect(h.tablas.politicians[0]).toMatchObject({
+      profile_image_url: expect.stringContaining('Yasna%20Provoste%20Campillay.jpg'),
     });
   });
 

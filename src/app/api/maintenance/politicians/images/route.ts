@@ -3,20 +3,25 @@ import { createClient as createAdminClient } from '@supabase/supabase-js';
 import { maintenanceAuthFailure } from '@/lib/maintenance-auth';
 import {
   buscarEntidadDetallada,
+  buscarImagenesEnLote,
   creditosCommons,
   dormir,
+  esPoliticoChileno,
   obtenerImagen,
   PAUSA_ENTRE_POLITICOS_MS,
   urlImagenCommons,
+  variantesNombre,
+  type EntidadWikidata,
 } from '@/lib/external/wikidata';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
 
-// Cada político necesita dos llamadas a Wikidata (buscar + P18). Cloudflare
+// SPARQL resuelve todo el lote en una sola petición; la búsqueda individual
+// (buscar + P18) queda solo para los nombres que no aparecieron. Cloudflare
 // permite 50 subrequests por petición, así que el lote se mantiene en 12 como
-// máximo y 8 por defecto: nunca se iteran los 31 políticos en una sola llamada.
+// máximo y 8 por defecto.
 const LIMITE_POR_DEFECTO = 8;
 const LIMITE_MAXIMO = 12;
 
@@ -89,20 +94,30 @@ export async function POST(request: Request) {
   const configFailure = errorDeConfiguracion();
   if (configFailure) return configFailure;
 
-  const body = (await request.json().catch(() => null)) as { limite?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as {
+    limite?: unknown;
+    reintentarSinImagen?: unknown;
+  } | null;
   const limite = normalizarLimite(body?.limite);
+  // Con reintentarSinImagen se incluyen también los que ya tienen Q-ID pero
+  // siguen sin foto (fallaron por límite o Wikidata no tiene imagen).
+  const reintentarSinImagen = body?.reintentarSinImagen === true;
 
   try {
     const db = supabaseAdmin();
 
-    const { data, error } = await db
+    let consulta = db
       .from('politicians')
       .select(
         'id, full_name, profile_image_url, wikidata_id, image_source'
       )
-      .is('profile_image_url', null)
-      .is('wikidata_id', null)
-      .is('image_source', null)
+      .is('profile_image_url', null);
+
+    if (!reintentarSinImagen) {
+      consulta = consulta.is('wikidata_id', null).is('image_source', null);
+    }
+
+    const { data, error } = await consulta
       .order('created_at', { ascending: true })
       .limit(limite);
 
@@ -118,6 +133,18 @@ export async function POST(request: Request) {
     }
 
     const pendientes = (data ?? []) as PoliticoPendiente[];
+
+    // Una sola consulta SPARQL con todas las variantes del lote. El mapa se
+    // indexa por label y luego se busca cualquiera de las variantes del nombre.
+    const variantesPorPolitico = new Map<string, string[]>();
+    const etiquetasLote = new Set<string>();
+    for (const politico of pendientes) {
+      const variantes = variantesNombre(politico.full_name);
+      variantesPorPolitico.set(politico.id, variantes);
+      for (const variante of variantes) etiquetasLote.add(variante);
+    }
+    const imagenesPorNombre = await buscarImagenesEnLote([...etiquetasLote]);
+
     let procesados = 0;
     let conImagen = 0;
     let sinImagen = 0;
@@ -135,68 +162,103 @@ export async function POST(request: Request) {
 
       procesados += 1;
 
-      const detalle = await buscarEntidadDetallada(politico.full_name);
+      const variantes =
+        variantesPorPolitico.get(politico.id) ?? variantesNombre(politico.full_name);
+      let entidad: EntidadWikidata | null = null;
+      let nombreArchivo: string | null = null;
+      let resueltoPorLote = false;
 
-      // Un fallo por límite o red deja la fila intacta: se reintenta en el
-      // siguiente bucle. Nunca se escribe wikidata_id en este caso.
-      if (detalle.estado === 'rate_limit') {
-        pendientesPorLimite += 1;
-        console.warn('[imagenes-politicos] Rate limit, queda pendiente:', {
-          politicianId: politico.id,
-          nombre: politico.full_name,
-        });
-        continue;
-      }
-      if (detalle.estado === 'error') {
-        console.warn('[imagenes-politicos] Error de red, queda pendiente:', {
-          politicianId: politico.id,
-          nombre: politico.full_name,
-        });
-        continue;
-      }
+      // Primero se usa el resultado SPARQL del lote completo.
+      for (const variante of variantes) {
+        const hallazgo = imagenesPorNombre.get(variante);
+        if (!hallazgo) continue;
 
-      const resultado = detalle.resultado;
+        const candidata: EntidadWikidata = {
+          id: hallazgo.qid,
+          label: variante,
+          description: hallazgo.descripcion,
+        };
+        if (!esPoliticoChileno(candidata)) continue;
 
-      // Ambigüedad: no se escribe nada. Poner la foto equivocada a un político
-      // es un error grave; queda para revisión manual.
-      if (resultado.ambiguo) {
-        ambiguos += 1;
-        console.warn('[imagenes-politicos] Entidad ambigua, se omite:', {
-          politicianId: politico.id,
-          nombre: politico.full_name,
-          candidatos: resultado.candidatos.map((candidato) => ({
-            id: candidato.id,
-            label: candidato.label,
-            description: candidato.description,
-          })),
-        });
-        continue;
+        entidad = candidata;
+        nombreArchivo = hallazgo.imagen;
+        resueltoPorLote = true;
+        break;
       }
 
-      // Sin entidad verificable: se marca para no reintentarla en cada lote.
-      if (!resultado.entidad) {
-        const { error: errorSinResultado } = await db
-          .from('politicians')
-          .update({ image_source: 'sin_resultado' })
-          .eq('id', politico.id);
+      // Solo los no resueltos por SPARQL pasan por la búsqueda individual.
+      if (!resueltoPorLote) {
+        const detalle = await buscarEntidadDetallada(politico.full_name);
 
-        if (errorSinResultado) {
-          console.error('[imagenes-politicos] Error marcando sin resultado:', errorSinResultado);
-          return NextResponse.json(
-            {
-              error: `No se pudo actualizar el político ${politico.id}`,
-              ...detalleError(errorSinResultado),
-            },
-            { status: 500 }
-          );
+        // Un fallo por límite o red deja la fila intacta: se reintenta en el
+        // siguiente bucle. Nunca se escribe wikidata_id en este caso.
+        if (detalle.estado === 'rate_limit') {
+          pendientesPorLimite += 1;
+          console.warn('[imagenes-politicos] Rate limit, queda pendiente:', {
+            politicianId: politico.id,
+            nombre: politico.full_name,
+          });
+          continue;
+        }
+        if (detalle.estado === 'error') {
+          console.warn('[imagenes-politicos] Error de red, queda pendiente:', {
+            politicianId: politico.id,
+            nombre: politico.full_name,
+          });
+          continue;
         }
 
+        const resultado = detalle.resultado;
+
+        // Ambigüedad: no se escribe nada. Poner la foto equivocada a un
+        // político es un error grave; queda para revisión manual.
+        if (resultado.ambiguo) {
+          ambiguos += 1;
+          console.warn('[imagenes-politicos] Entidad ambigua, se omite:', {
+            politicianId: politico.id,
+            nombre: politico.full_name,
+            candidatos: resultado.candidatos.map((candidato) => ({
+              id: candidato.id,
+              label: candidato.label,
+              description: candidato.description,
+            })),
+          });
+          continue;
+        }
+
+        // Sin entidad verificable: se marca para no reintentarla en cada lote.
+        if (!resultado.entidad) {
+          const { error: errorSinResultado } = await db
+            .from('politicians')
+            .update({ image_source: 'sin_resultado' })
+            .eq('id', politico.id);
+
+          if (errorSinResultado) {
+            console.error(
+              '[imagenes-politicos] Error marcando sin resultado:',
+              errorSinResultado
+            );
+            return NextResponse.json(
+              {
+                error: `No se pudo actualizar el político ${politico.id}`,
+                ...detalleError(errorSinResultado),
+              },
+              { status: 500 }
+            );
+          }
+
+          sinImagen += 1;
+          continue;
+        }
+
+        entidad = resultado.entidad;
+        nombreArchivo = await obtenerImagen(entidad.id);
+      }
+
+      if (!entidad) {
         sinImagen += 1;
         continue;
       }
-
-      const entidad = resultado.entidad;
-      const nombreArchivo = await obtenerImagen(entidad.id);
 
       // La entidad existe pero no tiene foto: se guarda el Q-ID para auditar y
       // para que el siguiente lote no la vuelva a consultar.
