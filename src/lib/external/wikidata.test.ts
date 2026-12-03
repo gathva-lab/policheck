@@ -71,6 +71,26 @@ describe('esPoliticoChileno', () => {
     expect(esPoliticoChileno(entidad)).toBe(false);
   });
 
+  it('acepta descripciones en inglés como «Chilean politician»', () => {
+    expect(
+      esPoliticoChileno({
+        id: 'Q7',
+        label: 'Persona',
+        description: 'Chilean politician',
+      })
+    ).toBe(true);
+  });
+
+  it('rechaza descripciones en inglés de otro ámbito', () => {
+    expect(
+      esPoliticoChileno({
+        id: 'Q8',
+        label: 'Otra persona',
+        description: 'Argentine footballer',
+      })
+    ).toBe(false);
+  });
+
   it('es case-insensitive y tolera tildes', () => {
     expect(
       esPoliticoChileno({
