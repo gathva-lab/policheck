@@ -50,7 +50,7 @@ describe('SourceIndex', () => {
     expect(html).toContain('No hay fuentes para este político todavía.');
   });
 
-  it('marca visualmente la fuente seleccionada', () => {
+  it('marca visualmente y con aria-current la fuente seleccionada', () => {
     const html = renderToStaticMarkup(
       createElement(SourceIndex, {
         sources: [fuente({ id: 'fuente-seleccionada' })],
@@ -60,6 +60,7 @@ describe('SourceIndex', () => {
     );
 
     expect(html).toContain('border-primary');
+    expect(html).toContain('aria-current="true"');
   });
 });
 

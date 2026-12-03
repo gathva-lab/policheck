@@ -206,7 +206,10 @@ export function SourceIndex({ sources, selectedId, onSelect, className }: Source
                   No hay fuentes con estos filtros.
                 </p>
               ) : (
-                <ul className="max-h-[60vh] space-y-2 overflow-y-auto pr-1">
+                <ul
+                  aria-label="Fuentes revisadas"
+                  className="max-h-[60vh] space-y-2 overflow-y-auto pr-1"
+                >
                   {visibles.map((fuente) => {
                     const seleccionada = fuente.id === selectedId;
                     const tipo = tipoFuente(fuente);
@@ -223,6 +226,7 @@ export function SourceIndex({ sources, selectedId, onSelect, className }: Source
                         <button
                           type="button"
                           onClick={() => onSelect(fuente.id)}
+                          aria-current={seleccionada ? 'true' : undefined}
                           className={cn(
                             'w-full rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
                             seleccionada
