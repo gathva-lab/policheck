@@ -70,6 +70,9 @@ export async function cargarMetricasPolitico(
     .from('sources')
     .select('id, created_at, verdict_score, consensus_agreement, transcript_words')
     .eq('politician_id', politicianId)
+    // N son fuentes ANALIZADAS: las que aún no se analizan no cuentan para el
+    // mínimo de 3. Una fuente en revisión sí produjo análisis y cuenta.
+    .in('status', ['verificada', 'requiere_revision'])
     .order('created_at', { ascending: false });
 
   if (error) {
