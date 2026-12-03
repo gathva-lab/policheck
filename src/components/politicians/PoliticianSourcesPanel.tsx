@@ -1,7 +1,12 @@
 'use client';
 
-import { useState } from 'react';
-import { SourceIndex, type FuenteListado } from './SourceIndex';
+import { useEffect, useState } from 'react';
+import {
+  SourceIndex,
+  VISIBLES_POR_DEFECTO,
+  idDestinoFuente,
+  type FuenteListado,
+} from './SourceIndex';
 import { SourceListItems } from './SourceListItems';
 import { PoliticianMetricsCard } from './PoliticianMetricsCard';
 import type { MetricasPolitico } from '@/lib/politician-metrics';
@@ -19,6 +24,24 @@ export function PoliticianSourcesPanel({
 }: PoliticianSourcesPanelProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [expandido, setExpandido] = useState(false);
+  const [resaltadoId, setResaltadoId] = useState<string | null>(null);
+
+  const handleSelect = (sourceId: string) => {
+    const indice = sources.findIndex((fuente) => fuente.id === sourceId);
+    // Si el análisis estaba oculto, se expande antes de hacer scroll.
+    if (indice >= VISIBLES_POR_DEFECTO) setExpandido(true);
+    setSelectedId(sourceId);
+    setResaltadoId(sourceId);
+  };
+
+  useEffect(() => {
+    if (!selectedId) return;
+    const destino = document.getElementById(idDestinoFuente(selectedId));
+    if (!destino) return;
+    destino.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const temporizador = window.setTimeout(() => setResaltadoId(null), 2000);
+    return () => window.clearTimeout(temporizador);
+  }, [selectedId, expandido]);
 
   return (
     <div className="grid lg:grid-cols-[320px_1fr] lg:gap-6">
@@ -26,7 +49,7 @@ export function PoliticianSourcesPanel({
         <SourceIndex
           sources={sources}
           selectedId={selectedId}
-          onSelect={setSelectedId}
+          onSelect={handleSelect}
         />
       </aside>
       <div className="min-w-0">
@@ -37,7 +60,7 @@ export function PoliticianSourcesPanel({
           expandido={expandido}
           onToggleExpand={() => setExpandido((valor) => !valor)}
           selectedId={selectedId}
-          resaltadoId={null}
+          resaltadoId={resaltadoId}
         />
       </div>
     </div>
