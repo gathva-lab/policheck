@@ -2,9 +2,11 @@ import { NextResponse } from 'next/server';
 import { createClient as createAdminClient } from '@supabase/supabase-js';
 import { maintenanceAuthFailure } from '@/lib/maintenance-auth';
 import {
-  buscarEntidadConAmbiguedad,
+  buscarEntidadDetallada,
   creditosCommons,
+  dormir,
   obtenerImagen,
+  PAUSA_ENTRE_POLITICOS_MS,
   urlImagenCommons,
 } from '@/lib/external/wikidata';
 
@@ -120,11 +122,40 @@ export async function POST(request: Request) {
     let conImagen = 0;
     let sinImagen = 0;
     let ambiguos = 0;
+    let pendientesPorLimite = 0;
 
-    for (const politico of pendientes) {
+    for (let indice = 0; indice < pendientes.length; indice += 1) {
+      const politico = pendientes[indice];
+
+      // Pausa entre políticos para no disparar el rate limit silencioso de
+      // Wikidata, que devuelve una búsqueda vacía en vez de un error.
+      if (indice > 0) {
+        await dormir(PAUSA_ENTRE_POLITICOS_MS);
+      }
+
       procesados += 1;
 
-      const resultado = await buscarEntidadConAmbiguedad(politico.full_name);
+      const detalle = await buscarEntidadDetallada(politico.full_name);
+
+      // Un fallo por límite o red deja la fila intacta: se reintenta en el
+      // siguiente bucle. Nunca se escribe wikidata_id en este caso.
+      if (detalle.estado === 'rate_limit') {
+        pendientesPorLimite += 1;
+        console.warn('[imagenes-politicos] Rate limit, queda pendiente:', {
+          politicianId: politico.id,
+          nombre: politico.full_name,
+        });
+        continue;
+      }
+      if (detalle.estado === 'error') {
+        console.warn('[imagenes-politicos] Error de red, queda pendiente:', {
+          politicianId: politico.id,
+          nombre: politico.full_name,
+        });
+        continue;
+      }
+
+      const resultado = detalle.resultado;
 
       // Ambigüedad: no se escribe nada. Poner la foto equivocada a un político
       // es un error grave; queda para revisión manual.
@@ -245,6 +276,7 @@ export async function POST(request: Request) {
       conImagen,
       sinImagen,
       ambiguos,
+      pendientesPorLimite,
       restantes,
     });
   } catch (error) {

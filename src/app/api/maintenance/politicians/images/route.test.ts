@@ -116,16 +116,15 @@ vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({ from: h.from }),
 }));
 
-vi.mock('@/lib/external/wikidata', () => ({
-  buscarEntidadConAmbiguedad: w.buscar,
-  obtenerImagen: w.obtener,
-  urlImagenCommons: (nombre: string) =>
-    `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(nombre)}?width=400`,
-  creditosCommons: (nombre: string) => ({
-    pagina: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(nombre)}`,
-    licencia: 'Wikimedia Commons (ver página del archivo)',
-  }),
-}));
+vi.mock('@/lib/external/wikidata', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/external/wikidata')>();
+  return {
+    ...actual,
+    buscarEntidadDetallada: w.buscar,
+    obtenerImagen: w.obtener,
+    dormir: vi.fn().mockResolvedValue(undefined),
+  };
+});
 
 function solicitud(body?: unknown): Request {
   return new Request('http://localhost/api/maintenance/politicians/images', {
@@ -168,11 +167,14 @@ describe('POST /api/maintenance/politicians/images', () => {
   it('con dos entidades válidas responde ambiguo y no escribe nada', async () => {
     agregarPendiente('politico-1', '2026-01-01', 'Nombre Ambiguo');
     w.buscar.mockResolvedValue({
-      ambiguo: true,
-      candidatos: [
-        { id: 'Q100', label: 'Persona A', description: 'senador chileno' },
-        { id: 'Q200', label: 'Persona B', description: 'ministro chileno' },
-      ],
+      estado: 'ok',
+      resultado: {
+        ambiguo: true,
+        candidatos: [
+          { id: 'Q100', label: 'Persona A', description: 'senador chileno' },
+          { id: 'Q200', label: 'Persona B', description: 'ministro chileno' },
+        ],
+      },
     });
     const { POST } = await import('./route');
 
@@ -198,8 +200,11 @@ describe('POST /api/maintenance/politicians/images', () => {
       );
     }
     w.buscar.mockResolvedValue({
-      ambiguo: false,
-      entidad: { id: 'Q1', label: 'Persona', description: 'senador chileno' },
+      estado: 'ok',
+      resultado: {
+        ambiguo: false,
+        entidad: { id: 'Q1', label: 'Persona', description: 'senador chileno' },
+      },
     });
     w.obtener.mockResolvedValue('Foto.jpg');
     const { POST } = await import('./route');
@@ -227,8 +232,11 @@ describe('POST /api/maintenance/politicians/images', () => {
       );
     }
     w.buscar.mockResolvedValue({
-      ambiguo: false,
-      entidad: { id: 'Q1', label: 'Persona', description: 'senador chileno' },
+      estado: 'ok',
+      resultado: {
+        ambiguo: false,
+        entidad: { id: 'Q1', label: 'Persona', description: 'senador chileno' },
+      },
     });
     w.obtener.mockResolvedValue('Foto.jpg');
     const { POST } = await import('./route');
@@ -246,8 +254,15 @@ describe('POST /api/maintenance/politicians/images', () => {
   it('guardar una imagen registra el crédito de Commons y el Q-ID', async () => {
     agregarPendiente('politico-1', '2026-01-01', 'Yasna Provoste');
     w.buscar.mockResolvedValue({
-      ambiguo: false,
-      entidad: { id: 'Q6068190', label: 'Yasna Provoste', description: 'senadora chilena' },
+      estado: 'ok',
+      resultado: {
+        ambiguo: false,
+        entidad: {
+          id: 'Q6068190',
+          label: 'Yasna Provoste',
+          description: 'senadora chilena',
+        },
+      },
     });
     w.obtener.mockResolvedValue('Yasna Provoste Campillay.jpg');
     const { POST } = await import('./route');
@@ -259,6 +274,31 @@ describe('POST /api/maintenance/politicians/images', () => {
       wikidata_id: 'Q6068190',
       image_credit_url:
         'https://commons.wikimedia.org/wiki/File:Yasna%20Provoste%20Campillay.jpg',
+    });
+  });
+
+  it('un rate limit deja la fila intacta y la reporta como pendiente', async () => {
+    agregarPendiente('politico-1', '2026-01-01', 'Iván Moreira Barros');
+    w.buscar.mockResolvedValue({
+      estado: 'rate_limit',
+      resultado: { ambiguo: false, entidad: null },
+    });
+    const { POST } = await import('./route');
+
+    const response = await POST(solicitud());
+    const body = (await response.json()) as Record<string, unknown>;
+
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({
+      procesados: 1,
+      pendientesPorLimite: 1,
+      restantes: 1,
+    });
+    expect(h.actualizaciones).toHaveLength(0);
+    expect(h.tablas.politicians[0]).toMatchObject({
+      profile_image_url: null,
+      wikidata_id: null,
+      image_source: null,
     });
   });
 });

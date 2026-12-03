@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buscarEntidad,
   buscarEntidadConAmbiguedad,
+  buscarEntidadDetallada,
   creditosCommons,
   esPoliticoChileno,
   obtenerImagen,
@@ -194,14 +195,65 @@ describe('buscarEntidadConAmbiguedad', () => {
   });
 
   it('usa limit 5 y el User-Agent identificable de Policheck', async () => {
+    vi.useFakeTimers();
     fetchMock.mockResolvedValue(jsonResponse({ search: [] }));
 
-    await buscarEntidadConAmbiguedad('Yasna Provoste');
+    const promesa = buscarEntidadConAmbiguedad('Yasna Provoste');
+    await vi.runAllTimersAsync();
+    await promesa;
 
     const [url, opciones] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toContain('action=wbsearchentities');
     expect(url).toContain('limit=5');
     expect(opciones.headers).toMatchObject({ 'User-Agent': WIKIDATA_USER_AGENT });
+    vi.useRealTimers();
+  });
+});
+
+describe('tolerancia al rate limit', () => {
+  it('reintenta ante una respuesta vacía y termina encontrando la entidad', async () => {
+    vi.useFakeTimers();
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ search: [] }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          search: [
+            {
+              id: 'Q5788711',
+              label: 'Iván Moreira',
+              description: 'senador chileno',
+            },
+          ],
+        })
+      );
+
+    const promesa = buscarEntidad('Iván Moreira');
+    await vi.runAllTimersAsync();
+    const entidad = await promesa;
+
+    expect(entidad).toEqual({
+      id: 'Q5788711',
+      label: 'Iván Moreira',
+      description: 'senador chileno',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+
+  it('marca rate_limit tras esperar y reintentar una vez', async () => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(new Response('ratelimited', { status: 429 }))
+    );
+
+    const promesa = buscarEntidadDetallada('Iván Moreira Barros');
+    await vi.runAllTimersAsync();
+    const resultado = await promesa;
+
+    expect(resultado.estado).toBe('rate_limit');
+    expect(resultado.resultado).toEqual({ ambiguo: false, entidad: null });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
   });
 });
 
