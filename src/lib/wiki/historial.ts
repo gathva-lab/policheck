@@ -9,6 +9,17 @@ export interface CambioMetodologia {
 
 export const HISTORIAL_METODOLOGIA: CambioMetodologia[] = [
   {
+    fecha: '2026-11-28',
+    titulo: 'Perfil agregado por político',
+    queCambio:
+      'La ficha muestra densidad verificable, índice de opinión, veracidad mediana, falacias por 1 000 palabras, acuerdo medio y cobertura temporal, cada una con su N',
+    porQue:
+      'Con varios análisis la ficha era un muro de texto y no respondía si el político aporta datos o solo opinión',
+    evidencia:
+      'Mínimo 3 fuentes para publicar cualquier agregado; las métricas sin datos se omiten en vez de mostrar 0',
+    tipo: 'mejora',
+  },
+  {
     fecha: '2026-11-27',
     titulo: 'El veredicto usa la mediana y la naturaleza del contenido manda',
     queCambio: 'El puntaje de veracidad pasa de promedio a mediana de los modelos',
