@@ -77,6 +77,106 @@ export default function ComoFuncionaPage() {
           </section>
 
           <section>
+            <h2 className="text-xl font-semibold md:text-2xl">
+              Cómo se calcula el perfil de un político
+            </h2>
+            <p className="mt-3 leading-relaxed text-muted-foreground">
+              El perfil reúne los análisis de un político en métricas comparables. Se
+              calcula solo con datos que ya existen en las fuentes analizadas y en los
+              reportes de los modelos; no usa fuentes externas ni clasifica temas.
+            </p>
+            <div className="mt-4 overflow-x-auto rounded-lg border border-border">
+              <table className="w-full min-w-[32rem] border-collapse text-sm">
+                <thead className="bg-muted/60 text-left">
+                  <tr>
+                    <th scope="col" className="px-4 py-2.5 font-semibold">Métrica</th>
+                    <th scope="col" className="px-4 py-2.5 font-semibold">Fórmula</th>
+                    <th scope="col" className="px-4 py-2.5 font-semibold">Qué responde</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr className="border-t border-border">
+                    <td className="px-4 py-2.5 font-medium">Densidad verificable</td>
+                    <td className="px-4 py-2.5 text-muted-foreground">
+                      (fuentes factual + mixtas) / total × 100
+                    </td>
+                    <td className="px-4 py-2.5 text-muted-foreground">
+                      ¿Aporta datos o solo generaliza?
+                    </td>
+                  </tr>
+                  <tr className="border-t border-border">
+                    <td className="px-4 py-2.5 font-medium">Índice de opinión</td>
+                    <td className="px-4 py-2.5 text-muted-foreground">
+                      fuentes opinion / total × 100
+                    </td>
+                    <td className="px-4 py-2.5 text-muted-foreground">
+                      ¿Cuánto de su discurso es opinión pura?
+                    </td>
+                  </tr>
+                  <tr className="border-t border-border">
+                    <td className="px-4 py-2.5 font-medium">Veracidad mediana</td>
+                    <td className="px-4 py-2.5 text-muted-foreground">
+                      mediana de verdict_score de las fuentes con veredicto
+                    </td>
+                    <td className="px-4 py-2.5 text-muted-foreground">
+                      Calidad media de lo verificable.
+                    </td>
+                  </tr>
+                  <tr className="border-t border-border">
+                    <td className="px-4 py-2.5 font-medium">
+                      Falacias por 1 000 palabras
+                    </td>
+                    <td className="px-4 py-2.5 text-muted-foreground">
+                      total de falacias / total de palabras × 1 000
+                    </td>
+                    <td className="px-4 py-2.5 text-muted-foreground">
+                      Densidad de recursos retóricos.
+                    </td>
+                  </tr>
+                  <tr className="border-t border-border">
+                    <td className="px-4 py-2.5 font-medium">Acuerdo medio</td>
+                    <td className="px-4 py-2.5 text-muted-foreground">
+                      mediana de consensus_agreement
+                    </td>
+                    <td className="px-4 py-2.5 text-muted-foreground">
+                      Cuán claros son los modelos sobre él.
+                    </td>
+                  </tr>
+                  <tr className="border-t border-border">
+                    <td className="px-4 py-2.5 font-medium">Cobertura temporal</td>
+                    <td className="px-4 py-2.5 text-muted-foreground">
+                      fecha de la fuente más antigua y de la más reciente
+                    </td>
+                    <td className="px-4 py-2.5 text-muted-foreground">
+                      Ventana que representan los datos.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-4 leading-relaxed text-muted-foreground">
+              Toda métrica se muestra con su muestra (<code className="font-mono text-sm">N</code>
+              ), es decir, el número de fuentes analizadas. Si una métrica no se puede
+              calcular con datos reales, se omite: un <code className="font-mono text-sm">0</code>{' '}
+              significaría «cero» y aquí se distingue de «no hay dato». Las falacias por
+              1 000 palabras solo se calculan si la fuente tiene palabras de
+              transcripción; si no hay duración ni palabras, la métrica no se inventa.
+            </p>
+            <p className="mt-3 leading-relaxed text-muted-foreground">
+              Se exige un mínimo de <strong>3 fuentes analizadas</strong> para publicar
+              cualquier agregado. Con menos, la ficha lo dice y no muestra cifras: dos
+              casos sueltos no alcanzan para describir a una persona. Tampoco se comparan
+              políticos entre sí ni se construyen rankings en esta etapa, porque las
+              muestras son distintas.
+            </p>
+            <p className="mt-3 leading-relaxed text-muted-foreground">
+              La densidad verificable mide cuánto de su discurso contiene datos
+              comprobables. Una densidad baja no significa que mienta: significa que habla
+              de opinión.
+            </p>
+          </section>
+
+          <section>
             <h2 className="text-xl font-semibold md:text-2xl">La escala 0–100</h2>
             <p className="mt-3 leading-relaxed text-muted-foreground">
               El puntaje se expresa de 0 a 100 y se agrupa en nueve niveles. Los rangos

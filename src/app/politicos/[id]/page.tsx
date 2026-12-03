@@ -9,6 +9,8 @@ import {
 import { notFound } from "next/navigation";
 import { AddSourceForm } from "@/components/politicians/AddSourceForm";
 import { SourceList } from "@/components/politicians/SourceList";
+import { PoliticianMetricsCard } from "@/components/politicians/PoliticianMetricsCard";
+import { cargarMetricasPolitico } from "@/lib/politician-metrics-data";
 import { createClient } from "@/utils/supabase/server";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -28,6 +30,10 @@ export default async function PoliticianProfilePage({ params }: { params: Promis
   if (error || !politician) {
     notFound();
   }
+
+  // Los agregados se calculan en el servidor a partir de `sources` y de los
+  // reportes vigentes de `ai_reports` (de donde sale `content_nature`).
+  const metricas = await cargarMetricasPolitico(supabase, politician.id);
 
   return (
     <div className="container mx-auto p-4 md:p-8">
@@ -61,6 +67,8 @@ export default async function PoliticianProfilePage({ params }: { params: Promis
           <p className="text-muted-foreground">{politician.bio}</p>
         </CardContent>
       </Card>
+
+      <PoliticianMetricsCard metricas={metricas} />
 
       <div className="mt-8 border rounded-xl p-6 bg-card/50">
         <h3 className="text-xl font-semibold mb-4">Aportar información</h3>
