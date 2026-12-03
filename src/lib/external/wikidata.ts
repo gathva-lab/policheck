@@ -12,7 +12,14 @@ export type ResultadoBusqueda =
   | { ambiguo: false; entidad: EntidadWikidata | null }
   | { ambiguo: true; candidatos: EntidadWikidata[] };
 
+export interface ImagenEnLote {
+  qid: string;
+  imagen: string | null;
+  descripcion: string | null;
+}
+
 export const WIKIDATA_API = 'https://www.wikidata.org/w/api.php';
+export const SPARQL_ENDPOINT = 'https://query.wikidata.org/sparql';
 export const WIKIDATA_TIMEOUT_MS = 12000;
 export const WIKIDATA_USER_AGENT =
   'PolicheckBot/1.0 (https://policheck.gathva.workers.dev)';
@@ -288,6 +295,136 @@ export async function buscarEntidadConAmbiguedad(
 export async function buscarEntidad(nombre: string): Promise<EntidadWikidata | null> {
   const resultado = await buscarEntidadConAmbiguedad(nombre);
   return resultado.ambiguo ? null : resultado.entidad;
+}
+
+function escaparLiteralSparql(valor: string): string {
+  return valor
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\r/g, '\\r')
+    .replace(/\n/g, '\\n');
+}
+
+function valorTexto(valor: unknown): string | null {
+  if (!valor || typeof valor !== 'object') return null;
+  const texto = (valor as Record<string, unknown>).value;
+  return typeof texto === 'string' ? texto : null;
+}
+
+function nombreArchivoDesdeSparql(valor: string | null): string | null {
+  if (!valor) return null;
+  const limpio = valor.trim();
+  if (limpio.length === 0) return null;
+
+  const marca = '/Special:FilePath/';
+  const indice = limpio.indexOf(marca);
+  const resto = indice >= 0 ? limpio.slice(indice + marca.length) : limpio;
+  const sinParametros = resto.split('?')[0];
+
+  if (/^https?:\/\//i.test(sinParametros)) {
+    const ultimo = sinParametros.split('/').filter(Boolean).pop();
+    if (!ultimo) return null;
+    try {
+      return decodeURIComponent(ultimo);
+    } catch {
+      return ultimo;
+    }
+  }
+
+  try {
+    return decodeURIComponent(sinParametros);
+  } catch {
+    return sinParametros;
+  }
+}
+
+// Una sola petición SPARQL para todo el lote. Devuelve un mapa por label con
+// el Q-ID, el nombre de archivo de Commons (si existe) y la descripción.
+export async function buscarImagenesEnLote(
+  nombres: string[]
+): Promise<Map<string, ImagenEnLote>> {
+  const etiquetas = [
+    ...new Set(nombres.map((nombre) => nombre.trim()).filter((nombre) => nombre.length > 0)),
+  ];
+  if (etiquetas.length === 0) return new Map();
+
+  const valores = etiquetas
+    .map((etiqueta) => `"${escaparLiteralSparql(etiqueta)}"@es`)
+    .join(' ');
+  const query = `SELECT ?item ?label ?description ?image WHERE {
+  VALUES ?label { ${valores} }
+  ?item rdfs:label ?label .
+  ?item wdt:P31 wd:Q5 .
+  OPTIONAL { ?item wdt:P18 ?image . }
+  OPTIONAL { ?item schema:description ?description .
+             FILTER(lang(?description) IN ("es","en")) }
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "es,en". }
+}
+LIMIT 200`;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), WIKIDATA_TIMEOUT_MS);
+
+  try {
+    const response = await fetch(SPARQL_ENDPOINT, {
+      method: 'POST',
+      signal: controller.signal,
+      cache: 'no-store',
+      headers: {
+        Accept: 'application/sparql-results+json',
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'User-Agent': WIKIDATA_USER_AGENT,
+      },
+      body: new URLSearchParams({ query, format: 'json' }).toString(),
+    });
+
+    if (!response.ok) {
+      console.error('[wikidata] Respuesta SPARQL no válida:', {
+        status: response.status,
+      });
+      return new Map();
+    }
+
+    const data = (await response.json()) as unknown;
+    const resultados =
+      data && typeof data === 'object'
+        ? (data as Record<string, unknown>).results
+        : null;
+    const bindings =
+      resultados && typeof resultados === 'object'
+        ? (resultados as Record<string, unknown>).bindings
+        : null;
+    if (!Array.isArray(bindings)) return new Map();
+
+    const mapa = new Map<string, ImagenEnLote>();
+    for (const binding of bindings) {
+      if (!binding || typeof binding !== 'object') continue;
+      const raw = binding as Record<string, unknown>;
+      const label = valorTexto(raw.label);
+      const item = valorTexto(raw.item);
+      if (!label || !item) continue;
+
+      const qid = item.split('/').filter(Boolean).pop();
+      if (!qid) continue;
+
+      if (!mapa.has(label)) {
+        mapa.set(label, {
+          qid,
+          imagen: nombreArchivoDesdeSparql(valorTexto(raw.image)),
+          descripcion: valorTexto(raw.description),
+        });
+      }
+    }
+
+    return mapa;
+  } catch (error) {
+    console.error('[wikidata] Error consultando SPARQL:', {
+      error: error instanceof Error ? error.message : error,
+    });
+    return new Map();
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 export async function obtenerImagen(qid: string): Promise<string | null> {

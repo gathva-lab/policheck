@@ -3,9 +3,11 @@ import {
   buscarEntidad,
   buscarEntidadConAmbiguedad,
   buscarEntidadDetallada,
+  buscarImagenesEnLote,
   creditosCommons,
   esPoliticoChileno,
   obtenerImagen,
+  SPARQL_ENDPOINT,
   urlImagenCommons,
   variantesNombre,
   WIKIDATA_USER_AGENT,
@@ -254,6 +256,63 @@ describe('tolerancia al rate limit', () => {
     expect(resultado.resultado).toEqual({ ambiguo: false, entidad: null });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     vi.useRealTimers();
+  });
+});
+
+describe('buscarImagenesEnLote', () => {
+  it('parsea la respuesta SPARQL en un mapa por nombre', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        results: {
+          bindings: [
+            {
+              item: { value: 'http://www.wikidata.org/entity/Q5788711' },
+              label: { value: 'Iván Moreira' },
+              description: { value: 'senador chileno' },
+              image: {
+                value:
+                  'http://commons.wikimedia.org/wiki/Special:FilePath/Iv%C3%A1n%20Moreira.jpg',
+              },
+            },
+            {
+              item: { value: 'http://www.wikidata.org/entity/Q123456' },
+              label: { value: 'Loreto Carvajal' },
+              description: { value: 'senadora chilena' },
+            },
+          ],
+        },
+      })
+    );
+
+    const mapa = await buscarImagenesEnLote(['Iván Moreira', 'Loreto Carvajal']);
+
+    expect(mapa.get('Iván Moreira')).toEqual({
+      qid: 'Q5788711',
+      imagen: 'Iván Moreira.jpg',
+      descripcion: 'senador chileno',
+    });
+    expect(mapa.get('Loreto Carvajal')).toEqual({
+      qid: 'Q123456',
+      imagen: null,
+      descripcion: 'senadora chilena',
+    });
+  });
+
+  it('hace un POST con User-Agent y cuerpo form-urlencoded', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ results: { bindings: [] } }));
+
+    await buscarImagenesEnLote(['Iván Moreira', 'Iván Moreira']);
+
+    const [url, opciones] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(SPARQL_ENDPOINT);
+    expect(opciones.method).toBe('POST');
+    expect(opciones.headers).toMatchObject({
+      'User-Agent': WIKIDATA_USER_AGENT,
+      Accept: 'application/sparql-results+json',
+    });
+    expect(String(opciones.body)).toContain(
+      'VALUES+%3Flabel+%7B+%22Iv%C3%A1n+Moreira%22%40es+%7D'
+    );
   });
 });
 
