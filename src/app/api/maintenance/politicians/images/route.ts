@@ -1,0 +1,260 @@
+import { NextResponse } from 'next/server';
+import { createClient as createAdminClient } from '@supabase/supabase-js';
+import { maintenanceAuthFailure } from '@/lib/maintenance-auth';
+import {
+  buscarEntidadConAmbiguedad,
+  creditosCommons,
+  obtenerImagen,
+  urlImagenCommons,
+} from '@/lib/external/wikidata';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+export const maxDuration = 120;
+
+// Cada político necesita dos llamadas a Wikidata (buscar + P18). Cloudflare
+// permite 50 subrequests por petición, así que el lote se mantiene en 12 como
+// máximo y 8 por defecto: nunca se iteran los 31 políticos en una sola llamada.
+const LIMITE_POR_DEFECTO = 8;
+const LIMITE_MAXIMO = 12;
+
+interface PoliticoPendiente {
+  id: string;
+  full_name: string;
+  profile_image_url: string | null;
+  wikidata_id: string | null;
+  image_source: string | null;
+}
+
+interface ActualizacionImagen {
+  profile_image_url?: string;
+  image_source?: string;
+  image_credit_url?: string;
+  wikidata_id?: string;
+}
+
+function supabaseAdmin() {
+  return createAdminClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    { auth: { persistSession: false } }
+  );
+}
+
+function errorDeConfiguracion() {
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    return NextResponse.json(
+      {
+        error: 'Configuración del servidor incompleta',
+        hint: 'Define NEXT_PUBLIC_SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY en el entorno.',
+      },
+      { status: 500 }
+    );
+  }
+  return null;
+}
+
+function normalizarLimite(valor: unknown): number {
+  const numero = typeof valor === 'number' ? valor : Number(valor);
+  if (!Number.isFinite(numero) || numero <= 0) return LIMITE_POR_DEFECTO;
+  return Math.min(Math.floor(numero), LIMITE_MAXIMO);
+}
+
+// El error real nunca se descarta: sin detalle/código/hint una causa como el
+// límite de subrequests queda invisible.
+function detalleError(error: unknown): {
+  detalle: string;
+  codigo: string | null;
+  hint: string | null;
+} {
+  if (error && typeof error === 'object') {
+    const datos = error as Record<string, unknown>;
+    return {
+      detalle: typeof datos.message === 'string' ? datos.message : 'Error desconocido',
+      codigo: typeof datos.code === 'string' ? datos.code : null,
+      hint: typeof datos.hint === 'string' ? datos.hint : null,
+    };
+  }
+  return { detalle: String(error), codigo: null, hint: null };
+}
+
+export async function POST(request: Request) {
+  const authFailure = maintenanceAuthFailure(request);
+  if (authFailure) {
+    return NextResponse.json(authFailure.body, { status: authFailure.status });
+  }
+
+  const configFailure = errorDeConfiguracion();
+  if (configFailure) return configFailure;
+
+  const body = (await request.json().catch(() => null)) as { limite?: unknown } | null;
+  const limite = normalizarLimite(body?.limite);
+
+  try {
+    const db = supabaseAdmin();
+
+    const { data, error } = await db
+      .from('politicians')
+      .select(
+        'id, full_name, profile_image_url, wikidata_id, image_source'
+      )
+      .is('profile_image_url', null)
+      .is('wikidata_id', null)
+      .is('image_source', null)
+      .order('created_at', { ascending: true })
+      .limit(limite);
+
+    if (error) {
+      console.error('[imagenes-politicos] Error leyendo pendientes:', error);
+      return NextResponse.json(
+        {
+          error: 'No se pudieron leer los políticos pendientes de imagen',
+          ...detalleError(error),
+        },
+        { status: 500 }
+      );
+    }
+
+    const pendientes = (data ?? []) as PoliticoPendiente[];
+    let procesados = 0;
+    let conImagen = 0;
+    let sinImagen = 0;
+    let ambiguos = 0;
+
+    for (const politico of pendientes) {
+      procesados += 1;
+
+      const resultado = await buscarEntidadConAmbiguedad(politico.full_name);
+
+      // Ambigüedad: no se escribe nada. Poner la foto equivocada a un político
+      // es un error grave; queda para revisión manual.
+      if (resultado.ambiguo) {
+        ambiguos += 1;
+        console.warn('[imagenes-politicos] Entidad ambigua, se omite:', {
+          politicianId: politico.id,
+          nombre: politico.full_name,
+          candidatos: resultado.candidatos.map((candidato) => ({
+            id: candidato.id,
+            label: candidato.label,
+            description: candidato.description,
+          })),
+        });
+        continue;
+      }
+
+      // Sin entidad verificable: se marca para no reintentarla en cada lote.
+      if (!resultado.entidad) {
+        const { error: errorSinResultado } = await db
+          .from('politicians')
+          .update({ image_source: 'sin_resultado' })
+          .eq('id', politico.id);
+
+        if (errorSinResultado) {
+          console.error('[imagenes-politicos] Error marcando sin resultado:', errorSinResultado);
+          return NextResponse.json(
+            {
+              error: `No se pudo actualizar el político ${politico.id}`,
+              ...detalleError(errorSinResultado),
+            },
+            { status: 500 }
+          );
+        }
+
+        sinImagen += 1;
+        continue;
+      }
+
+      const entidad = resultado.entidad;
+      const nombreArchivo = await obtenerImagen(entidad.id);
+
+      // La entidad existe pero no tiene foto: se guarda el Q-ID para auditar y
+      // para que el siguiente lote no la vuelva a consultar.
+      if (!nombreArchivo) {
+        const { error: errorSinImagen } = await db
+          .from('politicians')
+          .update({ wikidata_id: entidad.id })
+          .eq('id', politico.id);
+
+        if (errorSinImagen) {
+          console.error('[imagenes-politicos] Error guardando Q-ID sin foto:', errorSinImagen);
+          return NextResponse.json(
+            {
+              error: `No se pudo actualizar el político ${politico.id}`,
+              ...detalleError(errorSinImagen),
+            },
+            { status: 500 }
+          );
+        }
+
+        sinImagen += 1;
+        continue;
+      }
+
+      const creditos = creditosCommons(nombreArchivo);
+      const actualizacion: ActualizacionImagen = {
+        profile_image_url: urlImagenCommons(nombreArchivo),
+        image_source: 'wikidata',
+        image_credit_url: creditos.pagina,
+        wikidata_id: entidad.id,
+      };
+
+      const { error: errorImagen } = await db
+        .from('politicians')
+        .update(actualizacion)
+        .eq('id', politico.id);
+
+      if (errorImagen) {
+        console.error('[imagenes-politicos] Error guardando imagen:', errorImagen);
+        return NextResponse.json(
+          {
+            error: `No se pudo actualizar el político ${politico.id}`,
+            ...detalleError(errorImagen),
+          },
+          { status: 500 }
+        );
+      }
+
+      conImagen += 1;
+    }
+
+    const { count, error: errorRestantes } = await db
+      .from('politicians')
+      .select('id', { count: 'exact', head: true })
+      .is('profile_image_url', null)
+      .is('wikidata_id', null)
+      .is('image_source', null);
+
+    if (errorRestantes) {
+      console.error('[imagenes-politicos] Error contando restantes:', errorRestantes);
+      return NextResponse.json(
+        {
+          error: 'No se pudo contar los políticos restantes',
+          ...detalleError(errorRestantes),
+        },
+        { status: 500 }
+      );
+    }
+
+    // Los ambiguos no se escriben y quedarían pendientes para siempre. Se
+    // descuentan de `restantes` para que el bucle termine y pasen a revisión
+    // manual, tal como exige la regla de no asignar una foto dudosa.
+    const restantes = Math.max(0, (count ?? 0) - ambiguos);
+
+    return NextResponse.json({
+      procesados,
+      conImagen,
+      sinImagen,
+      ambiguos,
+      restantes,
+    });
+  } catch (error) {
+    console.error('[imagenes-politicos] Error inesperado:', error);
+    return NextResponse.json(
+      {
+        error: 'No se pudieron procesar las imágenes de los políticos',
+        ...detalleError(error),
+      },
+      { status: 500 }
+    );
+  }
+}

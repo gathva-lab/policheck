@@ -8,6 +8,7 @@ import {
   type SugerenciaVinculo,
 } from '@/lib/parliamentary-matching';
 import { calcularEstadoPadron } from '@/lib/parlamentarios-estado';
+import { PoliticianAvatar } from '@/components/politicians/PoliticianAvatar';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,6 +38,9 @@ interface PoliticoRow {
   id: string;
   full_name: string;
   political_party: string | null;
+  profile_image_url: string | null;
+  image_source: string | null;
+  image_credit_url: string | null;
 }
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -68,7 +72,9 @@ export default async function ParlamentariosPage({ searchParams }: { searchParam
       .order('apellido_paterno', { ascending: true }),
     supabase
       .from('politicians')
-      .select('id, full_name, political_party')
+      .select(
+        'id, full_name, political_party, profile_image_url, image_source, image_credit_url'
+      )
       .order('full_name', { ascending: true }),
   ]);
 
@@ -122,6 +128,7 @@ export default async function ParlamentariosPage({ searchParams }: { searchParam
     }
   }
   const nombrePolitico = new Map(politicos.map((politico) => [politico.id, politico.full_name]));
+  const politicoPorId = new Map(politicos.map((politico) => [politico.id, politico]));
 
   return (
     <div className="min-h-screen bg-background">
@@ -223,6 +230,9 @@ export default async function ParlamentariosPage({ searchParams }: { searchParam
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
             {filtradas.map((fila) => {
+              const politico = fila.politician_id
+                ? politicoPorId.get(fila.politician_id)
+                : undefined;
               const sugerencia = sugerenciaPorParl.get(fila.parl_id);
               const estado = fila.match_confirmado
                 ? 'vinculado'
@@ -242,11 +252,28 @@ export default async function ParlamentariosPage({ searchParams }: { searchParam
                   className="rounded-xl border border-border bg-card p-5 text-card-foreground"
                 >
                   <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h2 className="text-base font-semibold">{fila.nombre}</h2>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        {fila.partido ?? 'Sin partido'} · {fila.region ?? 'Sin región'}
-                      </p>
+                    <div className="flex items-center gap-3">
+                      <PoliticianAvatar
+                        name={politico?.full_name ?? fila.nombre}
+                        imageUrl={politico?.profile_image_url ?? null}
+                        size={40}
+                      />
+                      <div>
+                        <h2 className="text-base font-semibold">{fila.nombre}</h2>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          {fila.partido ?? 'Sin partido'} · {fila.region ?? 'Sin región'}
+                        </p>
+                        {politico?.image_source === 'wikidata' && politico.image_credit_url ? (
+                          <a
+                            href={politico.image_credit_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-1 inline-block text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                          >
+                            Imagen: Wikimedia Commons
+                          </a>
+                        ) : null}
+                      </div>
                     </div>
                     <span
                       className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-medium ${BADGE_ESTADO[estado]}`}
