@@ -1,4 +1,4 @@
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { PoliticianAvatar } from "@/components/politicians/PoliticianAvatar";
 import {
   Card,
   CardContent,
@@ -33,15 +33,27 @@ export default async function PoliticianProfilePage({ params }: { params: Promis
     <div className="container mx-auto p-4 md:p-8">
       <Card>
         <CardHeader className="flex flex-col md:flex-row items-start gap-4">
-          <Avatar className="h-24 w-24 border">
-            <AvatarImage src={politician.profile_image_url || undefined} alt={politician.full_name} referrerPolicy="no-referrer" />
-            <AvatarFallback>{politician.full_name.charAt(0)}</AvatarFallback>
-          </Avatar>
+          <PoliticianAvatar
+            name={politician.full_name}
+            imageUrl={politician.profile_image_url}
+            size={96}
+            className="border"
+          />
           <div className="flex flex-col">
             <CardTitle className="text-3xl">{politician.full_name}</CardTitle>
             <CardDescription className="text-lg">
               {politician.position} - {politician.political_party}
             </CardDescription>
+            {politician.image_source === "wikidata" && politician.image_credit_url ? (
+              <a
+                href={politician.image_credit_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-2 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+              >
+                Imagen: Wikimedia Commons
+              </a>
+            ) : null}
           </div>
         </CardHeader>
         <CardContent>

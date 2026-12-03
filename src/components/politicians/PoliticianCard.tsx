@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Card } from "@/components/ui/card";
+import { PoliticianAvatar } from "@/components/politicians/PoliticianAvatar";
 import { ShieldCheck, AlertTriangle, HelpCircle } from "lucide-react";
 
 interface Politician {
@@ -62,36 +63,17 @@ function getPartyColor(party: string): string {
     return "bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200";
 }
 
-function getInitials(name: string): string {
-    return name
-        .split(" ")
-        .slice(0, 2)
-        .map((n) => n[0])
-        .join("")
-        .toUpperCase();
-}
-
 export function PoliticianCard({ politician }: PoliticianCardProps) {
     return (
         <Link href={`/politicos/${politician.id}`} className="group block focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 rounded-2xl">
             <Card className="overflow-hidden border border-border/60 bg-card hover:border-primary/40 hover:shadow-lg hover:shadow-primary/5 transition-all duration-300 group-hover:-translate-y-0.5">
                 <div className="flex items-start gap-4 p-5">
-                    {/* Avatar / Foto */}
-                    <div className="relative flex-shrink-0 h-16 w-16 rounded-full overflow-hidden border-2 border-border bg-muted">
-                        {politician.profile_image_url ? (
-                            /* eslint-disable-next-line @next/next/no-img-element */
-                            <img
-                                src={politician.profile_image_url}
-                                alt={politician.full_name}
-                                className="h-full w-full object-cover"
-                                referrerPolicy="no-referrer"
-                            />
-                        ) : (
-                            <div className="h-full w-full flex items-center justify-center text-xl font-bold text-muted-foreground">
-                                {getInitials(politician.full_name)}
-                            </div>
-                        )}
-                    </div>
+                    <PoliticianAvatar
+                        name={politician.full_name}
+                        imageUrl={politician.profile_image_url}
+                        size={64}
+                        className="border-2"
+                    />
 
                     {/* Info */}
                     <div className="flex-1 min-w-0">

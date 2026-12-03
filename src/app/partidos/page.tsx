@@ -5,6 +5,7 @@ import {
   agruparSenadoresPorPartido,
   type SenadorPadron,
 } from '@/lib/parties';
+import { PoliticianAvatar } from '@/components/politicians/PoliticianAvatar';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,15 +27,31 @@ interface SenadorConFicha extends SenadorPadron {
   politicianId: string | null;
 }
 
+interface PoliticoConImagen {
+  id: string;
+  full_name: string;
+  profile_image_url: string | null;
+  image_source: string | null;
+  image_credit_url: string | null;
+}
+
 export default async function PartidosPage() {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from('parliamentarians')
-    .select('parl_id, nombre, partido, politician_id')
-    .eq('camara', 'senado')
-    .order('apellido_paterno', { ascending: true });
+  const [{ data, error }, { data: politicosData }] = await Promise.all([
+    supabase
+      .from('parliamentarians')
+      .select('parl_id, nombre, partido, politician_id')
+      .eq('camara', 'senado')
+      .order('apellido_paterno', { ascending: true }),
+    supabase
+      .from('politicians')
+      .select('id, full_name, profile_image_url, image_source, image_credit_url'),
+  ]);
 
   const filas = (data ?? []) as FilaPadron[];
+  const politicosPorId = new Map(
+    ((politicosData ?? []) as PoliticoConImagen[]).map((politico) => [politico.id, politico])
+  );
   const senadores: SenadorConFicha[] = filas.map((fila) => ({
     nombre: fila.nombre,
     partido: fila.partido,
@@ -105,28 +122,54 @@ export default async function PartidosPage() {
 
                 {partido.senadores.length > 0 ? (
                   <ul className="mt-4 grid gap-2 sm:grid-cols-2">
-                    {partido.senadores.map((senador) => (
-                      <li
-                        key={senador.parlId}
-                        className="rounded-lg border border-border/70 bg-background px-3 py-2 text-sm"
-                      >
-                        {senador.politicianId ? (
-                          <Link
-                            href={`/politicos/${senador.politicianId}`}
-                            className="font-medium text-primary underline-offset-2 hover:underline"
-                          >
-                            {senador.nombre}
-                          </Link>
-                        ) : (
-                          <Link
-                            href={`/parlamentarios?partido=${encodeURIComponent(partido.siglaPadron)}`}
-                            className="font-medium hover:underline"
-                          >
-                            {senador.nombre}
-                          </Link>
-                        )}
-                      </li>
-                    ))}
+                    {partido.senadores.map((senador) => {
+                      const politico = senador.politicianId
+                        ? politicosPorId.get(senador.politicianId)
+                        : undefined;
+
+                      return (
+                        <li
+                          key={senador.parlId}
+                          className="rounded-lg border border-border/70 bg-background px-3 py-2 text-sm"
+                        >
+                          <div className="flex items-center gap-2">
+                            <PoliticianAvatar
+                              name={politico?.full_name ?? senador.nombre}
+                              imageUrl={politico?.profile_image_url ?? null}
+                              size={32}
+                            />
+                            <div className="min-w-0">
+                              {senador.politicianId ? (
+                                <Link
+                                  href={`/politicos/${senador.politicianId}`}
+                                  className="font-medium text-primary underline-offset-2 hover:underline"
+                                >
+                                  {senador.nombre}
+                                </Link>
+                              ) : (
+                                <Link
+                                  href={`/parlamentarios?partido=${encodeURIComponent(partido.siglaPadron)}`}
+                                  className="font-medium hover:underline"
+                                >
+                                  {senador.nombre}
+                                </Link>
+                              )}
+                              {politico?.image_source === 'wikidata' &&
+                              politico.image_credit_url ? (
+                                <a
+                                  href={politico.image_credit_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="mt-0.5 block text-[10px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                                >
+                                  Imagen: Wikimedia Commons
+                                </a>
+                              ) : null}
+                            </div>
+                          </div>
+                        </li>
+                      );
+                    })}
                   </ul>
                 ) : (
                   <p className="mt-4 text-sm text-muted-foreground">
