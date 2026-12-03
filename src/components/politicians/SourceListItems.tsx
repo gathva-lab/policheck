@@ -1,31 +1,27 @@
 'use client';
 
-import { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { displayLabel, colorFromLabel, type VeracityColor } from '@/lib/veracity';
+import { displayLabel, colorFromLabel } from '@/lib/veracity';
+import { cn } from '@/lib/utils';
 import { AnalysisResults } from './AnalysisResults';
+import {
+  BADGE_CLASS,
+  VISIBLES_POR_DEFECTO,
+  idDestinoFuente,
+  type FuenteListado,
+} from './SourceIndex';
 
-export interface FuenteListado {
-  id: string;
-  url: string;
-  title: string | null;
-  source_type: string | null;
-  status: string | null;
-  verdict: string | null;
-  verdict_score: number | null;
-  requires_review: boolean | null;
-  created_at: string | null;
-}
+export type { FuenteListado } from './SourceIndex';
 
 interface SourceListItemsProps {
   politicianId: string;
   sources: FuenteListado[];
+  expandido: boolean;
+  onToggleExpand: () => void;
+  selectedId: string | null;
+  resaltadoId: string | null;
 }
-
-// La ficha nace con los 3 análisis más recientes para no convertirse en un muro
-// de texto; el resto queda a un clic. El orden ya viene descendente del servidor.
-const VISIBLES_POR_DEFECTO = 3;
 
 const STATUS_LABEL: Record<string, string> = {
   no_verificada: 'Sin analizar',
@@ -39,16 +35,14 @@ const SOURCE_TYPE_LABEL: Record<string, string> = {
   video_youtube: 'Video de YouTube',
 };
 
-const BADGE_CLASS: Record<VeracityColor, string> = {
-  green: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300',
-  yellow: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300',
-  orange: 'bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-300',
-  red: 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300',
-  gray: 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
-};
-
-export function SourceListItems({ politicianId, sources }: SourceListItemsProps) {
-  const [expandido, setExpandido] = useState(false);
+export function SourceListItems({
+  politicianId,
+  sources,
+  expandido,
+  onToggleExpand,
+  selectedId,
+  resaltadoId,
+}: SourceListItemsProps) {
   const visibles = expandido ? sources : sources.slice(0, VISIBLES_POR_DEFECTO);
 
   return (
@@ -63,7 +57,15 @@ export function SourceListItems({ politicianId, sources }: SourceListItemsProps)
           <>
             <ul className="space-y-6">
               {visibles.map((source) => (
-                <li key={source.id} className="p-4 border rounded-lg shadow-sm">
+                <li
+                  key={source.id}
+                  id={idDestinoFuente(source.id)}
+                  className={cn(
+                    'scroll-mt-24 rounded-lg border p-4 shadow-sm transition-colors',
+                    selectedId === source.id && 'border-primary',
+                    resaltadoId === source.id && 'bg-primary/5 ring-2 ring-primary'
+                  )}
+                >
                   <div className="flex justify-between items-start">
                     <div>
                       <a
@@ -121,11 +123,7 @@ export function SourceListItems({ politicianId, sources }: SourceListItemsProps)
             </ul>
             {sources.length > VISIBLES_POR_DEFECTO && (
               <div className="mt-6 text-center">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setExpandido((valor) => !valor)}
-                >
+                <Button type="button" variant="outline" onClick={onToggleExpand}>
                   {expandido ? 'Ver menos' : `Ver los ${sources.length} análisis`}
                 </Button>
               </div>
