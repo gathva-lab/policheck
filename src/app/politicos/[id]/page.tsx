@@ -8,8 +8,8 @@ import {
 } from "@/components/ui/card";
 import { notFound } from "next/navigation";
 import { AddSourceForm } from "@/components/politicians/AddSourceForm";
-import { SourceList } from "@/components/politicians/SourceList";
-import { PoliticianMetricsCard } from "@/components/politicians/PoliticianMetricsCard";
+import { PoliticianSourcesPanel } from "@/components/politicians/PoliticianSourcesPanel";
+import type { FuenteListado } from "@/components/politicians/SourceIndex";
 import { cargarMetricasPolitico } from "@/lib/politician-metrics-data";
 import { createClient } from "@/utils/supabase/server";
 import Link from "next/link";
@@ -34,6 +34,20 @@ export default async function PoliticianProfilePage({ params }: { params: Promis
   // Los agregados se calculan en el servidor a partir de `sources` y de los
   // reportes vigentes de `ai_reports` (de donde sale `content_nature`).
   const metricas = await cargarMetricasPolitico(supabase, politician.id);
+
+  // El panel recibe las fuentes ya cargadas: el índice y la lista de análisis
+  // comparten los mismos datos y no vuelven a consultarlos en el cliente.
+  const { data: sources, error: sourcesError } = await supabase
+    .from("sources")
+    .select("*")
+    .eq("politician_id", politician.id)
+    .order("created_at", { ascending: false });
+
+  if (sourcesError) {
+    console.error("[politicos] Error leyendo fuentes:", sourcesError);
+  }
+
+  const fuentes = (sources ?? []) as FuenteListado[];
 
   return (
     <div className="container mx-auto p-4 md:p-8">
@@ -68,7 +82,11 @@ export default async function PoliticianProfilePage({ params }: { params: Promis
         </CardContent>
       </Card>
 
-      <PoliticianMetricsCard metricas={metricas} />
+      <PoliticianSourcesPanel
+        politicianId={politician.id}
+        sources={fuentes}
+        metricas={metricas}
+      />
 
       <div className="mt-8 border rounded-xl p-6 bg-card/50">
         <h3 className="text-xl font-semibold mb-4">Aportar información</h3>
@@ -85,8 +103,6 @@ export default async function PoliticianProfilePage({ params }: { params: Promis
           </div>
         )}
       </div>
-
-      <SourceList politicianId={politician.id} />
     </div>
   );
 }
