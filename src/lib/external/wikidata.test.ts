@@ -6,6 +6,7 @@ import {
   esPoliticoChileno,
   obtenerImagen,
   urlImagenCommons,
+  variantesNombre,
   WIKIDATA_USER_AGENT,
   type EntidadWikidata,
 } from './wikidata';
@@ -28,6 +29,27 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+describe('variantesNombre', () => {
+  it('devuelve completo, nombre + primer apellido y sin tildes en orden', () => {
+    expect(variantesNombre('Iván Moreira Barros')).toEqual([
+      'Iván Moreira Barros',
+      'Iván Moreira',
+      'Ivan Moreira',
+    ]);
+  });
+
+  it('no duplica la variante sin tildes cuando el nombre ya las omite', () => {
+    expect(variantesNombre('Ximena Ordenes Neira')).toEqual([
+      'Ximena Ordenes Neira',
+      'Ximena Ordenes',
+    ]);
+  });
+
+  it('con dos palabras no recorta el apellido', () => {
+    expect(variantesNombre('Yasna Provoste')).toEqual(['Yasna Provoste']);
+  });
 });
 
 describe('esPoliticoChileno', () => {

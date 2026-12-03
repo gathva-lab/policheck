@@ -29,11 +29,30 @@ const GRUPOS_CONTEXTO: readonly string[][] = [
   ['presidente', 'presidenta', 'president'],
 ];
 
+function sinTildes(texto: string): string {
+  return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
 function normalizarTexto(texto: string): string {
-  return texto
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
+  return sinTildes(texto).toLowerCase();
+}
+
+// Wikidata suele usar el label corto («Iván Moreira»), no el nombre completo
+// del padrón («Iván Moreira Barros»). Se prueban en orden, sin duplicados:
+// completo, nombre + primer apellido y esa misma variante sin tildes.
+export function variantesNombre(nombreCompleto: string): string[] {
+  const completo = nombreCompleto.trim().replace(/\s+/g, ' ');
+  if (completo.length === 0) return [];
+
+  const variantes = [completo];
+  const partes = completo.split(' ');
+  if (partes.length >= 3) {
+    const nombreCorto = partes.slice(0, -1).join(' ');
+    variantes.push(nombreCorto);
+    variantes.push(sinTildes(nombreCorto));
+  }
+
+  return [...new Set(variantes)];
 }
 
 export function esPoliticoChileno(entidad: EntidadWikidata): boolean {
@@ -131,11 +150,16 @@ export async function buscarEntidades(nombre: string): Promise<EntidadWikidata[]
 export async function buscarEntidadConAmbiguedad(
   nombre: string
 ): Promise<ResultadoBusqueda> {
-  const validas = (await buscarEntidades(nombre)).filter(esPoliticoChileno);
-  if (validas.length > 1) {
-    return { ambiguo: true, candidatos: validas };
+  for (const variante of variantesNombre(nombre)) {
+    const validas = (await buscarEntidades(variante)).filter(esPoliticoChileno);
+    if (validas.length > 1) {
+      return { ambiguo: true, candidatos: validas };
+    }
+    if (validas.length === 1) {
+      return { ambiguo: false, entidad: validas[0] };
+    }
   }
-  return { ambiguo: false, entidad: validas[0] ?? null };
+  return { ambiguo: false, entidad: null };
 }
 
 // Contrato simple del alcance original: primera entidad válida o null. Ante
