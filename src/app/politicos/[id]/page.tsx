@@ -7,12 +7,11 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { notFound } from "next/navigation";
-import { AddSourceForm } from "@/components/politicians/AddSourceForm";
 import { PoliticianSourcesPanel } from "@/components/politicians/PoliticianSourcesPanel";
+import { ID_ANCLA_ANADIR_FUENTE } from "@/components/politicians/source-index-anchor";
 import type { FuenteListado } from "@/components/politicians/SourceIndex";
 import { cargarMetricasPolitico } from "@/lib/politician-metrics-data";
 import { createClient } from "@/utils/supabase/server";
-import Link from "next/link";
 import { Button } from "@/components/ui/button";
 
 export default async function PoliticianProfilePage({ params }: { params: Promise<{ id: string }> }) {
@@ -59,21 +58,26 @@ export default async function PoliticianProfilePage({ params }: { params: Promis
             size={96}
             className="border"
           />
-          <div className="flex flex-col">
-            <CardTitle className="text-3xl">{politician.full_name}</CardTitle>
-            <CardDescription className="text-lg">
-              {politician.position} - {politician.political_party}
-            </CardDescription>
-            {politician.image_source === "wikidata" && politician.image_credit_url ? (
-              <a
-                href={politician.image_credit_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-2 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-              >
-                Imagen: Wikimedia Commons
-              </a>
-            ) : null}
+          <div className="flex w-full flex-col sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+            <div className="flex flex-col">
+              <CardTitle className="text-3xl">{politician.full_name}</CardTitle>
+              <CardDescription className="text-lg">
+                {politician.position} - {politician.political_party}
+              </CardDescription>
+              {politician.image_source === "wikidata" && politician.image_credit_url ? (
+                <a
+                  href={politician.image_credit_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                >
+                  Imagen: Wikimedia Commons
+                </a>
+              ) : null}
+            </div>
+            <Button asChild variant="secondary" size="sm" className="mt-3 self-start lg:hidden">
+              <a href={`#${ID_ANCLA_ANADIR_FUENTE}`}>+ Añadir fuente</a>
+            </Button>
           </div>
         </CardHeader>
         <CardContent>
@@ -86,23 +90,8 @@ export default async function PoliticianProfilePage({ params }: { params: Promis
         politicianId={politician.id}
         sources={fuentes}
         metricas={metricas}
+        isAuthenticated={Boolean(user)}
       />
-
-      <div className="mt-8 border rounded-xl p-6 bg-card/50">
-        <h3 className="text-xl font-semibold mb-4">Aportar información</h3>
-        {user ? (
-          <AddSourceForm politicianId={politician.id} />
-        ) : (
-          <div className="flex flex-col items-center justify-center p-6 text-center space-y-4">
-            <p className="text-muted-foreground">
-              Para añadir o verificar fuentes de información, necesitas iniciar sesión en PoliCheck.
-            </p>
-            <Button asChild variant="default">
-              <Link href="/login">Iniciar sesión</Link>
-            </Button>
-          </div>
-        )}
-      </div>
     </div>
   );
 }
