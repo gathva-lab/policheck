@@ -359,37 +359,6 @@ export default function ComoFuncionaPage() {
           </section>
 
           <section>
-            <h2 className="text-xl font-semibold md:text-2xl">
-              De dónde salen las votaciones
-            </h2>
-            <p className="mt-3 leading-relaxed text-muted-foreground">
-              Las votaciones nominales provienen de los datos abiertos de la Cámara de
-              Diputados de Chile, publicados por el servicio{' '}
-              <code className="font-mono text-sm">wscamaradiputados.asmx</code>. Cada
-              diputado se identifica con su <code className="font-mono text-sm">DIPID</code>{' '}
-              del padrón oficial, el mismo identificador que usa la Cámara.
-            </p>
-            <ul className="mt-3 list-disc space-y-2 pl-5 leading-relaxed text-muted-foreground">
-              <li>
-                Cada voto se enlaza con una persona por su{' '}
-                <code className="font-mono text-sm">DIPID</code>, nunca por nombre. Así se
-                evita confundir homónimos o atribuir un voto a quien no lo emitió.
-              </li>
-              <li>
-                La carga es por boletín: solo se consulta una votación a la vez. Las
-                fuentes para descubrir boletines de forma automática están bloqueadas por
-                la propia Cámara, así que los boletines se incorporan de forma manual o
-                acotada.
-              </li>
-              <li>
-                No se calcula la disidencia con el partido. La Cámara no publica la
-                militancia de los diputados y, sin un partido de referencia, cualquier
-                porcentaje de alineación sería un dato inventado.
-              </li>
-            </ul>
-          </section>
-
-          <section>
             <h2 className="text-xl font-semibold md:text-2xl">Límites conocidos</h2>
             <ul className="mt-3 list-disc space-y-2 pl-5 leading-relaxed text-muted-foreground">
               <li>La inteligencia artificial se equivoca.</li>
