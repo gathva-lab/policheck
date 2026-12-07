@@ -46,7 +46,8 @@ describe('PoliticianSearchView', () => {
 
     expect(html).toContain('Buscar por nombre o partido…');
     expect(html).toContain('aria-label="Buscar políticos"');
-    expect(html).toContain('Mostrando 3 de 3 políticos');
+    expect(html).toContain('Mostrando 3 de 3 en esta página');
+    expect(html).toContain('La búsqueda filtra la página actual. Usa la paginación para ver el resto.');
     expect(html).toContain('aria-live="polite"');
   });
 
@@ -55,7 +56,7 @@ describe('PoliticianSearchView', () => {
 
     expect(html).toContain('Camila Vallejo Dowling');
     expect(html).not.toContain('Gabriel Boric Font');
-    expect(html).toContain('1 resultados');
+    expect(html).toContain('1 resultados en esta página');
   });
 
   it('filtra por partido', () => {
@@ -77,7 +78,7 @@ describe('PoliticianSearchView', () => {
 
     expect(html).toContain('No hay políticos que coincidan con «inexistente»');
     expect(html).toContain('Limpiar búsqueda');
-    expect(html).toContain('0 resultados');
+    expect(html).toContain('0 resultados en esta página');
   });
 
   it('con la lista vacía muestra el estado global', () => {
