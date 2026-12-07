@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DiputadoCamara, VotacionDetalle, VotacionResumen } from '@/lib/external/camara';
+import { aFormatoRpc } from '@/lib/votaciones-rpc';
 
 const h = vi.hoisted(() => {
   const rpc = vi.fn();
@@ -196,7 +197,9 @@ describe('POST /api/maintenance/votaciones · boletín', () => {
       vinculados: 2,
       pendientes: [],
     });
-    expect(h.rpc).toHaveBeenCalledWith('guardar_votacion', { datos: DETALLE });
+    expect(h.rpc).toHaveBeenCalledWith('guardar_votacion', {
+      datos: aFormatoRpc(DETALLE),
+    });
 
     const segunda = await POST(solicitud({ accion: 'boletin', boletin: '17981-35' }));
     const cuerpoSegunda = (await segunda.json()) as Record<string, unknown>;
@@ -204,6 +207,41 @@ describe('POST /api/maintenance/votaciones · boletín', () => {
     expect(h.rpc).toHaveBeenCalledTimes(2);
     expect(h.rpc.mock.calls[1]).toEqual(h.rpc.mock.calls[0]);
     expect(cuerpoSegunda).toEqual(cuerpoPrimera);
+  });
+
+  it('devuelve ok: false si la RPC guarda 0 votos con totales > 0', async () => {
+    h.fetchVotacionesPorBoletin.mockResolvedValue([RESUMEN]);
+    h.fetchVotacionDetalle.mockResolvedValue(DETALLE);
+    h.rpc.mockResolvedValue({ data: { votos: 0, vinculados: 0 }, error: null });
+    const { POST } = await import('./route');
+
+    const response = await POST(solicitud({ accion: 'boletin', boletin: '17981-35' }));
+    const body = (await response.json()) as Record<string, unknown>;
+
+    expect(response.status).toBe(500);
+    expect(h.rpc).toHaveBeenCalledTimes(1);
+    expect(body).toMatchObject({
+      ok: false,
+      detalle: expect.stringMatching(/no guardó votos/i),
+      contexto: { boletin: '17981-35', votacionId: '91745' },
+    });
+  });
+
+  it('no guarda una votación con totales > 0 y cero votos nominales', async () => {
+    h.fetchVotacionesPorBoletin.mockResolvedValue([RESUMEN]);
+    h.fetchVotacionDetalle.mockResolvedValue({ ...DETALLE, votos: [] });
+    const { POST } = await import('./route');
+
+    const response = await POST(solicitud({ accion: 'boletin', boletin: '17981-35' }));
+    const body = (await response.json()) as Record<string, unknown>;
+
+    expect(response.status).toBe(500);
+    expect(h.rpc).not.toHaveBeenCalled();
+    expect(body).toMatchObject({
+      ok: false,
+      detalle: expect.stringMatching(/totales/i),
+      contexto: { boletin: '17981-35', votacionId: '91745' },
+    });
   });
 
   it('devuelve 502 accionable si el WS del listado falla', async () => {

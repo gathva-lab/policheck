@@ -266,8 +266,12 @@ COMMENT ON FUNCTION "public"."importar_diputados"(JSONB) IS
 -- =============================================================================
 -- 6. RPC de guardado de una votación y sus votos nominales
 --
--- Recibe el objeto que devuelve fetchVotacionDetalle:
---   { resumen: {...}, informe, totales: {...}, votos: [{ dipId, opcion }] }
+-- Recibe el detalle ya convertido a snake_case por aFormatoRpc:
+--   { resumen: {...}, informe, totales: {...}, votos: [{ dip_id, opcion }] }
+-- La RPC usa snake_case porque lee con jsonb_to_recordset; el cliente usa
+-- camelCase. La conversión es obligatoria: sin ella los votos se descartan en
+-- silencio. La guardia contra totales sin votos vive en la migración
+-- 20261207_guard_votos_nominales.sql.
 -- Inserta o actualiza en una transacción. Es idempotente por
 -- camara_votacion_id y por (votacion_id, dip_id). El dip_id se guarda siempre,
 -- aunque no exista vínculo con parliamentarians.

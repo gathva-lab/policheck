@@ -9,6 +9,11 @@ const SQL = readFileSync(
   'utf8'
 );
 
+const SQL_GUARDIA = readFileSync(
+  new URL('../../supabase/migrations/20261207_guard_votos_nominales.sql', import.meta.url),
+  'utf8'
+);
+
 describe('migración de votaciones', () => {
   it('agrega dip_id a parliamentarians con índice único parcial', () => {
     expect(SQL).toMatch(
@@ -52,5 +57,28 @@ describe('migración de votaciones', () => {
       /CREATE POLICY "votos_parlamentario_select_public" ON "public"\."votos_parlamentario"\s+FOR SELECT USING \(true\)/i
     );
     expect(SQL).toMatch(/COMMENT ON TABLE "public"\."votaciones"/i);
+  });
+});
+
+describe('migración de guardia de votos nominales', () => {
+  it('rechaza una votación con totales > 0 y cero votos dentro de la RPC', () => {
+    expect(SQL_GUARDIA).toMatch(
+      /CREATE OR REPLACE FUNCTION "public"\."guardar_votacion"/i
+    );
+    expect(SQL_GUARDIA).toMatch(
+      /jsonb_array_length\(COALESCE\(datos->'votos', '\[\]'::jsonb\)\)/i
+    );
+    expect(SQL_GUARDIA).toMatch(
+      /IF totales_esperados > 0 AND votos_entrada = 0 THEN\s+RAISE EXCEPTION/i
+    );
+    expect(SQL_GUARDIA).toMatch(/llegó sin votos nominales/i);
+  });
+
+  it('mantiene la idempotencia y no borra votos existentes al reejecutar', () => {
+    expect(SQL_GUARDIA).toMatch(/ON CONFLICT \("camara_votacion_id"\) DO UPDATE SET/i);
+    expect(SQL_GUARDIA).toMatch(
+      /ON CONFLICT \("votacion_id", "dip_id"\) DO UPDATE SET/i
+    );
+    expect(SQL_GUARDIA).not.toMatch(/DELETE FROM "public"\."votos_parlamentario"/i);
   });
 });

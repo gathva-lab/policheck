@@ -9,6 +9,7 @@ import {
   type VotacionDetalle,
 } from '@/lib/external/camara';
 import { normalizarNombre } from '@/lib/external/senado';
+import { aFormatoRpc } from '@/lib/votaciones-rpc';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -74,6 +75,15 @@ class ErrorProcesamiento extends Error {
   }
 }
 
+function totalesEsperadosDe(detalle: VotacionDetalle): number {
+  return (
+    detalle.totales.afirmativos +
+    detalle.totales.negativos +
+    detalle.totales.abstenciones +
+    detalle.totales.dispensados
+  );
+}
+
 interface ConteoBoletin {
   boletin: string;
   votaciones: number;
@@ -87,7 +97,25 @@ async function guardarDetalle(
   boletin: string,
   detalle: VotacionDetalle
 ): Promise<{ votos: number; vinculados: number }> {
-  const { data, error } = await db.rpc('guardar_votacion', { datos: detalle });
+  const totalesEsperados = totalesEsperadosDe(detalle);
+
+  if (totalesEsperados > 0 && detalle.votos.length === 0) {
+    throw new ErrorProcesamiento(
+      'La votación tiene totales pero no se parsearon votos nominales',
+      {
+        message: 'La votación tiene totales pero no se parsearon votos nominales',
+        totalesEsperados,
+        votos: 0,
+        votacionId: detalle.resumen.id,
+      },
+      { boletin, votacionId: detalle.resumen.id },
+      500
+    );
+  }
+
+  const { data, error } = await db.rpc('guardar_votacion', {
+    datos: aFormatoRpc(detalle),
+  });
 
   if (error) {
     throw new ErrorProcesamiento(
@@ -99,13 +127,28 @@ async function guardarDetalle(
   }
 
   const guardado = (data ?? {}) as { votos?: unknown; vinculados?: unknown };
-  return {
-    votos: typeof guardado.votos === 'number' ? guardado.votos : Number(guardado.votos ?? 0),
-    vinculados:
-      typeof guardado.vinculados === 'number'
-        ? guardado.vinculados
-        : Number(guardado.vinculados ?? 0),
-  };
+  const votos =
+    typeof guardado.votos === 'number' ? guardado.votos : Number(guardado.votos ?? 0);
+  const vinculados =
+    typeof guardado.vinculados === 'number'
+      ? guardado.vinculados
+      : Number(guardado.vinculados ?? 0);
+
+  if (votos === 0 && totalesEsperados > 0) {
+    throw new ErrorProcesamiento(
+      'La RPC no guardó votos nominales aunque la votación tiene totales',
+      {
+        message: 'La RPC no guardó votos nominales aunque la votación tiene totales',
+        votos,
+        totalesEsperados,
+        votacionId: detalle.resumen.id,
+      },
+      { boletin, votacionId: detalle.resumen.id },
+      500
+    );
+  }
+
+  return { votos, vinculados };
 }
 
 async function procesarBoletin(db: ClienteAdmin, boletin: string): Promise<ConteoBoletin> {
@@ -191,6 +234,7 @@ function respuestaDeError(error: unknown) {
   if (error instanceof ErrorProcesamiento) {
     return NextResponse.json(
       {
+        ok: false,
         error: error.message,
         ...error.info,
         contexto: error.contexto,
@@ -199,7 +243,7 @@ function respuestaDeError(error: unknown) {
     );
   }
   return NextResponse.json(
-    { error: 'No se pudo procesar la solicitud', ...detalleError(error) },
+    { ok: false, error: 'No se pudo procesar la solicitud', ...detalleError(error) },
     { status: 500 }
   );
 }
