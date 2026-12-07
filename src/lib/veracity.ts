@@ -79,3 +79,32 @@ export function scoreRangeForLabel(label: string | null | undefined): { min: num
 export function displayLabel(label: string | null | undefined): string | null {
   return tierFromLabel(label)?.display ?? null;
 }
+
+
+export interface FuenteVeracidad {
+  politician_id: string;
+  verdict_score: number | null;
+}
+
+// Promedio de veracidad por político. Se calcula una sola vez por página, no
+// dentro del render de cada tarjeta.
+export function promediarVeracidadPorPolitico(
+  rows: readonly FuenteVeracidad[]
+): Map<string, number> {
+  const acumulado = new Map<string, { total: number; count: number }>();
+
+  for (const row of rows) {
+    const score = row.verdict_score;
+    if (score === null || Number.isNaN(Number(score))) continue;
+    const actual = acumulado.get(row.politician_id) ?? { total: 0, count: 0 };
+    actual.total += Number(score);
+    actual.count += 1;
+    acumulado.set(row.politician_id, actual);
+  }
+
+  const promedios = new Map<string, number>();
+  for (const [id, { total, count }] of acumulado) {
+    if (count > 0) promedios.set(id, Math.round(total / count));
+  }
+  return promedios;
+}

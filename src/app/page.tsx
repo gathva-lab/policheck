@@ -7,6 +7,7 @@ import {
   calcularPagina,
   leerPagina,
 } from "@/lib/home-pagination";
+import { promediarVeracidadPorPolitico } from "@/lib/veracity";
 import { Users2, ShieldCheck } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -74,20 +75,13 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     sourceScores = data ?? [];
   }
 
-  // Score agregado del político: promedio de verdict_score de sus fuentes verificadas (0-100)
-  const scoresByPolitician = new Map<string, number[]>();
-  for (const row of sourceScores) {
-    const list = scoresByPolitician.get(row.politician_id) ?? [];
-    list.push(Number(row.verdict_score));
-    scoresByPolitician.set(row.politician_id, list);
-  }
+  // Score agregado del político (0-100), calculado una sola vez por página.
+  const scoresByPolitician = promediarVeracidadPorPolitico(sourceScores);
 
-  const withScores: PoliticianRow[] = visibles.map((p) => {
-    const scores = scoresByPolitician.get(p.id);
-    const average =
-      scores && scores.length > 0 ? Math.round(scores.reduce((acc, s) => acc + s, 0) / scores.length) : null;
-    return { ...p, veracity_score: average };
-  });
+  const withScores: PoliticianRow[] = visibles.map((p) => ({
+    ...p,
+    veracity_score: scoresByPolitician.get(p.id) ?? null,
+  }));
 
   return (
     <div className="min-h-screen bg-background">
