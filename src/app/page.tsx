@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
-import { PoliticianCard } from "@/components/politicians/PoliticianCard";
-import { Search, Users2, ShieldCheck } from "lucide-react";
+import { PoliticianSearch } from "@/components/politicians/PoliticianSearch";
+import { Users2, ShieldCheck } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -14,19 +14,6 @@ interface PoliticianRow {
   profile_image_url: string | null;
   veracity_score?: number | null;
 }
-
-// Agrupar políticos por partido. Los nulos no forman un partido: se excluyen
-// del agrupado y se muestran aparte como dato faltante.
-function groupByParty(politicians: PoliticianRow[]) {
-  return politicians.reduce((acc: Record<string, PoliticianRow[]>, p) => {
-    const party = p.political_party?.trim();
-    if (!party) return acc;
-    if (!acc[party]) acc[party] = [];
-    acc[party].push(p);
-    return acc;
-  }, {});
-}
-
 
 export default async function Home() {
   const [{ data: politicians, error }, { data: sourceScores }] = await Promise.all([
@@ -56,10 +43,6 @@ export default async function Home() {
     return { ...p, veracity_score: average };
   });
 
-  const grouped = withScores ? groupByParty(withScores) : {};
-  const partyNames = Object.keys(grouped).sort();
-  // Políticos sin partido: se muestran en su propia sección, nunca como partido.
-  const sinPartido = withScores.filter((p) => !p.political_party?.trim());
   const totalCount = politicians?.length ?? 0;
 
   return (
@@ -130,61 +113,7 @@ export default async function Home() {
           </div>
         )}
 
-        {!error && partyNames.length === 0 && sinPartido.length === 0 && (
-          <div className="text-center py-24 text-muted-foreground">
-            <Search className="h-12 w-12 mx-auto mb-4 opacity-30" />
-            <p className="text-lg font-medium mb-2">No hay políticos registrados aún</p>
-            <p className="text-sm">
-              Carga los datos usando el script{" "}
-              <code className="text-xs bg-muted px-1.5 py-0.5 rounded font-mono">
-                doc/seed_politicos_chile_2025.sql
-              </code>{" "}
-              en el Editor SQL de Supabase.
-            </p>
-          </div>
-        )}
-
-        {/* Listado por partido */}
-        <div className="space-y-12">
-          {partyNames.map((party) => (
-            <section key={party}>
-              {/* Encabezado de partido */}
-              <div className="flex items-center gap-3 mb-5">
-                <div className="h-px flex-1 bg-border" />
-                <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap px-2">
-                  {party}
-                </h2>
-                <div className="h-px flex-1 bg-border" />
-              </div>
-
-              {/* Grid de tarjetas */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                {grouped[party].map((politician) => (
-                  <PoliticianCard key={politician.id} politician={politician} />
-                ))}
-              </div>
-            </section>
-          ))}
-
-          {sinPartido.length > 0 && (
-            <section>
-              {/* Dato faltante: no es un partido, es información no publicada. */}
-              <div className="flex items-center gap-3 mb-5">
-                <div className="h-px flex-1 bg-border" />
-                <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap px-2">
-                  Sin partido
-                </h2>
-                <div className="h-px flex-1 bg-border" />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                {sinPartido.map((politician) => (
-                  <PoliticianCard key={politician.id} politician={politician} />
-                ))}
-              </div>
-            </section>
-          )}
-        </div>
+        {!error && <PoliticianSearch politicians={withScores} />}
       </main>
 
       {/* Footer */}
