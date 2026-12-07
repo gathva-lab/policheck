@@ -6,7 +6,8 @@ import { ShieldCheck, AlertTriangle, HelpCircle } from "lucide-react";
 interface Politician {
     id: string;
     full_name: string;
-    political_party: string;
+    // La base permite NULL: el WS de la Cámara no publica el partido de los diputados.
+    political_party: string | null;
     position: string;
     profile_image_url: string | null;
     image_source?: string | null;
@@ -51,7 +52,19 @@ function VeracityBadge({ score }: { score: number | null | undefined }) {
     );
 }
 
-function getPartyColor(party: string): string {
+// Color neutro para partidos no reconocidos o para el dato faltante.
+export const NEUTRAL_PARTY_COLOR =
+    "bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200";
+
+// Estilo más discreto para «Sin partido»: dato faltante, no una tienda política.
+const MISSING_PARTY_COLOR =
+    "bg-muted text-muted-foreground border border-dashed border-border italic";
+
+export function getPartyColor(party: string | null | undefined): string {
+    // Un partido nulo o vacío es información faltante, no una excepción.
+    if (!party || party.trim().length === 0) {
+        return NEUTRAL_PARTY_COLOR;
+    }
     const lower = party.toLowerCase();
     if (lower.includes("udi") || lower.includes("renovación") || lower.includes("evópoli") || lower.includes("republicano")) {
         return "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300";
@@ -62,12 +75,17 @@ function getPartyColor(party: string): string {
     if (lower.includes("democracia cristiana") || lower.includes("ppd") || lower.includes("demócratas") || lower.includes("liberal")) {
         return "bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-300";
     }
-    return "bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200";
+    return NEUTRAL_PARTY_COLOR;
 }
 
 export function PoliticianCard({ politician }: PoliticianCardProps) {
     const showAttribution =
         politician.image_source === "wikidata" && politician.image_credit_url;
+    const partyName = politician.political_party?.trim();
+    const partyLabel = partyName?.split("(")[0].trim() || "Sin partido";
+    const partyColor = partyName
+        ? getPartyColor(partyName)
+        : MISSING_PARTY_COLOR;
 
     return (
         <div className="group block">
@@ -109,8 +127,8 @@ export function PoliticianCard({ politician }: PoliticianCardProps) {
                             {politician.position}
                         </p>
                         <div className="mt-2.5 flex items-center justify-between gap-2">
-                            <span className={`text-[11px] font-medium px-2 py-0.5 rounded-full truncate max-w-[160px] ${getPartyColor(politician.political_party)}`}>
-                                {politician.political_party.split("(")[0].trim()}
+                            <span className={`text-[11px] font-medium px-2 py-0.5 rounded-full truncate max-w-[160px] ${partyColor}`}>
+                                {partyLabel}
                             </span>
                             <VeracityBadge score={politician.veracity_score} />
                         </div>

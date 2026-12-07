@@ -8,16 +8,19 @@ export const dynamic = "force-dynamic";
 interface PoliticianRow {
   id: string;
   full_name: string;
-  political_party: string;
+  // La base permite NULL: no todo político tiene partido publicado por la fuente.
+  political_party: string | null;
   position: string;
   profile_image_url: string | null;
   veracity_score?: number | null;
 }
 
-// Agrupar políticos por partido
+// Agrupar políticos por partido. Los nulos no forman un partido: se excluyen
+// del agrupado y se muestran aparte como dato faltante.
 function groupByParty(politicians: PoliticianRow[]) {
   return politicians.reduce((acc: Record<string, PoliticianRow[]>, p) => {
-    const party = p.political_party || "Independiente";
+    const party = p.political_party?.trim();
+    if (!party) return acc;
     if (!acc[party]) acc[party] = [];
     acc[party].push(p);
     return acc;
@@ -55,6 +58,8 @@ export default async function Home() {
 
   const grouped = withScores ? groupByParty(withScores) : {};
   const partyNames = Object.keys(grouped).sort();
+  // Políticos sin partido: se muestran en su propia sección, nunca como partido.
+  const sinPartido = withScores.filter((p) => !p.political_party?.trim());
   const totalCount = politicians?.length ?? 0;
 
   return (
@@ -125,7 +130,7 @@ export default async function Home() {
           </div>
         )}
 
-        {!error && partyNames.length === 0 && (
+        {!error && partyNames.length === 0 && sinPartido.length === 0 && (
           <div className="text-center py-24 text-muted-foreground">
             <Search className="h-12 w-12 mx-auto mb-4 opacity-30" />
             <p className="text-lg font-medium mb-2">No hay políticos registrados aún</p>
@@ -160,6 +165,25 @@ export default async function Home() {
               </div>
             </section>
           ))}
+
+          {sinPartido.length > 0 && (
+            <section>
+              {/* Dato faltante: no es un partido, es información no publicada. */}
+              <div className="flex items-center gap-3 mb-5">
+                <div className="h-px flex-1 bg-border" />
+                <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap px-2">
+                  Sin partido
+                </h2>
+                <div className="h-px flex-1 bg-border" />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                {sinPartido.map((politician) => (
+                  <PoliticianCard key={politician.id} politician={politician} />
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       </main>
 
