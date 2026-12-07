@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Votacion xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns="http://tempuri.org/">
+  <ID>91745</ID>
+  <Fecha>2026-11-25T13:14:46</Fecha>
+  <Tipo Codigo="1">General</Tipo>
+  <Resultado Codigo="1">Aprobado</Resultado>
+  <Quorum Codigo="1">Quorum Simple</Quorum>
+  <Sesion>
+    <ID>4859</ID>
+    <Numero>99</Numero>
+    <Fecha>2026-11-25T10:02:15</Fecha>
+    <FechaTermino>0001-01-01T00:00:00</FechaTermino>
+    <Tipo Codigo="60">Ordinaria</Tipo>
+  </Sesion>
+  <Boletin>17981-35</Boletin>
+  <Articulo>Votación general</Articulo>
+  <Tramite Codigo="2">SEGUNDO TRÁMITE</Tramite>
+  <Informe Codigo="1">PRIMER INFORME</Informe>
+  <TotalAfirmativos>127</TotalAfirmativos>
+  <TotalNegativos>0</TotalNegativos>
+  <TotalAbstenciones>5</TotalAbstenciones>
+  <TotalDispensados>0</TotalDispensados>
+  <Votos>
+<Voto>
+      <Diputado>
+        <DIPID>803</DIPID>
+        <Nombre>René</Nombre>
+        <Apellido_Paterno>Alinco</Apellido_Paterno>
+        <Apellido_Materno>Bustos</Apellido_Materno>
+      </Diputado>
+      <Opcion Codigo="1">Afirmativo</Opcion>
+    </Voto>
+<Voto>
+      <Diputado>
+        <DIPID>815</DIPID>
+        <Nombre>Sergio</Nombre>
+        <Apellido_Paterno>Bobadilla</Apellido_Paterno>
+        <Apellido_Materno>Muñoz</Apellido_Materno>
+      </Diputado>
+      <Opcion Codigo="1">Afirmativo</Opcion>
+    </Voto>
+<Voto>
+      <Diputado>
+        <DIPID>843</DIPID>
+        <Nombre>René Manuel</Nombre>
+        <Apellido_Paterno>García</Apellido_Paterno>
+        <Apellido_Materno>García</Apellido_Materno>
+      </Diputado>
+      <Opcion Codigo="1">Afirmativo</Opcion>
+    </Voto>
+</Votos>
+</Votacion>
