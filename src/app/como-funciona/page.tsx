@@ -320,6 +320,76 @@ export default function ComoFuncionaPage() {
           </section>
 
           <section>
+            <h2 className="text-xl font-semibold md:text-2xl">
+              De dónde salen las votaciones
+            </h2>
+            <p className="mt-3 leading-relaxed text-muted-foreground">
+              Las votaciones nominales de diputados provienen de los datos abiertos de
+              la Cámara de Diputados de Chile, en{' '}
+              <a
+                href="https://opendata.camara.cl/wscamaradiputados.asmx"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-primary underline underline-offset-2"
+              >
+                opendata.camara.cl/wscamaradiputados.asmx
+              </a>
+              . Cada voto se asocia a una persona por el <strong>DIPID</strong> del
+              padrón oficial de diputados, nunca por su nombre: el identificador es el
+              dato auditable y evita atribuir un voto a quien no corresponde.
+            </p>
+            <ul className="mt-3 list-disc space-y-2 pl-5 leading-relaxed text-muted-foreground">
+              <li>
+                La carga es <strong>boletín a boletín</strong>: se consulta cada proyecto
+                por su número de boletín y luego se descargan sus votos nominales.
+              </li>
+              <li>
+                Las fuentes para descubrir boletines de forma automática están
+                bloqueadas, así que la lista se aporta manualmente o se descubre al
+                navegar la web de la Cámara. La ficha funciona con pocas votaciones y lo
+                indica cuando la muestra no alcanza para mostrar porcentajes.
+              </li>
+              <li>
+                <strong>No se calcula disidencia ni alineación con el partido</strong>:
+                la Cámara no publica la militancia de los diputados y, sin partido, no
+                existe una mayoría de referencia real. Inventar ese dato sería peor que
+                no mostrarlo.
+              </li>
+            </ul>
+          </section>
+
+          <section>
+            <h2 className="text-xl font-semibold md:text-2xl">
+              De dónde salen las votaciones
+            </h2>
+            <p className="mt-3 leading-relaxed text-muted-foreground">
+              Las votaciones nominales provienen de los datos abiertos de la Cámara de
+              Diputados de Chile, publicados por el servicio{' '}
+              <code className="font-mono text-sm">wscamaradiputados.asmx</code>. Cada
+              diputado se identifica con su <code className="font-mono text-sm">DIPID</code>{' '}
+              del padrón oficial, el mismo identificador que usa la Cámara.
+            </p>
+            <ul className="mt-3 list-disc space-y-2 pl-5 leading-relaxed text-muted-foreground">
+              <li>
+                Cada voto se enlaza con una persona por su{' '}
+                <code className="font-mono text-sm">DIPID</code>, nunca por nombre. Así se
+                evita confundir homónimos o atribuir un voto a quien no lo emitió.
+              </li>
+              <li>
+                La carga es por boletín: solo se consulta una votación a la vez. Las
+                fuentes para descubrir boletines de forma automática están bloqueadas por
+                la propia Cámara, así que los boletines se incorporan de forma manual o
+                acotada.
+              </li>
+              <li>
+                No se calcula la disidencia con el partido. La Cámara no publica la
+                militancia de los diputados y, sin un partido de referencia, cualquier
+                porcentaje de alineación sería un dato inventado.
+              </li>
+            </ul>
+          </section>
+
+          <section>
             <h2 className="text-xl font-semibold md:text-2xl">Límites conocidos</h2>
             <ul className="mt-3 list-disc space-y-2 pl-5 leading-relaxed text-muted-foreground">
               <li>La inteligencia artificial se equivoca.</li>
