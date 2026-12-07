@@ -120,3 +120,145 @@ COMMENT ON POLICY "votaciones_select_public" ON "public"."votaciones" IS
 
 COMMENT ON POLICY "votos_parlamentario_select_public" ON "public"."votos_parlamentario" IS
   'Los votos nominales son información pública: lectura anónima permitida. La escritura queda restringida a la clave de servicio.';
+
+-- =============================================================================
+-- 5. RPC de importación del padrón de diputados
+--
+-- El endpoint descarga el XML y entrega el padrón ya normalizado en `datos`.
+-- Toda la escritura ocurre en una sola llamada para no agotar el límite de
+-- subrequests de Cloudflare Workers. Es idempotente por dip_id: ejecutarla dos
+-- veces actualiza las mismas filas y no duplica parlamentarios ni políticos.
+-- =============================================================================
+
+CREATE OR REPLACE FUNCTION "public"."importar_diputados"(datos JSONB DEFAULT '[]'::jsonb)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  total_diputados INT := 0;
+  nuevos_diputados INT := 0;
+  creados INT := 0;
+  vinculados INT := 0;
+BEGIN
+  -- 1. Upsert del padrón por DIPID. Nunca se borran filas ausentes.
+  WITH entrada AS (
+    SELECT DISTINCT ON (BTRIM(x.dip_id))
+      BTRIM(x.dip_id) AS dip_id,
+      COALESCE(NULLIF(BTRIM(x.nombre), ''), 'Sin nombre') AS nombre,
+      COALESCE(NULLIF(BTRIM(x.nombre_normalizado), ''), LOWER(COALESCE(x.nombre, ''))) AS nombre_normalizado,
+      NULLIF(BTRIM(x.apellido_paterno), '') AS apellido_paterno,
+      NULLIF(BTRIM(x.apellido_materno), '') AS apellido_materno,
+      COALESCE(NULLIF(BTRIM(x.sexo), ''), '') AS sexo
+    FROM jsonb_to_recordset(COALESCE(datos, '[]'::jsonb)) AS x(
+      dip_id TEXT,
+      nombre TEXT,
+      nombre_normalizado TEXT,
+      apellido_paterno TEXT,
+      apellido_materno TEXT,
+      fecha_nacimiento TEXT,
+      sexo TEXT
+    )
+    WHERE NULLIF(BTRIM(x.dip_id), '') IS NOT NULL
+    ORDER BY BTRIM(x.dip_id)
+  ), guardados AS (
+    INSERT INTO "public"."parliamentarians" AS p
+      ("dip_id", "camara", "nombre", "nombre_normalizado",
+       "apellido_paterno", "apellido_materno", "origen", "updated_at")
+    SELECT
+      e.dip_id,
+      'diputados',
+      e.nombre,
+      e.nombre_normalizado,
+      e.apellido_paterno,
+      e.apellido_materno,
+      'camara_wscamaradiputados',
+      now()
+    FROM entrada e
+    ON CONFLICT ("dip_id") WHERE "dip_id" IS NOT NULL
+    DO UPDATE SET
+      "camara" = 'diputados',
+      "nombre" = EXCLUDED."nombre",
+      "nombre_normalizado" = EXCLUDED."nombre_normalizado",
+      "apellido_paterno" = EXCLUDED."apellido_paterno",
+      "apellido_materno" = EXCLUDED."apellido_materno",
+      "origen" = EXCLUDED."origen",
+      "updated_at" = now()
+    RETURNING (xmax = 0) AS insertado
+  )
+  SELECT COUNT(*), COUNT(*) FILTER (WHERE insertado)
+  INTO total_diputados, nuevos_diputados
+  FROM guardados;
+
+  -- 2. Crear solo los políticos faltantes. El sexo define el cargo con género.
+  WITH entrada AS (
+    SELECT DISTINCT ON (BTRIM(x.dip_id))
+      BTRIM(x.dip_id) AS dip_id,
+      COALESCE(NULLIF(BTRIM(x.nombre), ''), 'Sin nombre') AS nombre,
+      COALESCE(NULLIF(BTRIM(x.sexo), ''), '') AS sexo
+    FROM jsonb_to_recordset(COALESCE(datos, '[]'::jsonb)) AS x(
+      dip_id TEXT,
+      nombre TEXT,
+      nombre_normalizado TEXT,
+      apellido_paterno TEXT,
+      apellido_materno TEXT,
+      fecha_nacimiento TEXT,
+      sexo TEXT
+    )
+    WHERE NULLIF(BTRIM(x.dip_id), '') IS NOT NULL
+    ORDER BY BTRIM(x.dip_id)
+  ), insertados AS (
+    INSERT INTO "public"."politicians" AS po
+      ("full_name", "position", "origen", "dip_id")
+    SELECT
+      COALESCE(NULLIF(BTRIM(p.nombre), ''), 'Sin nombre'),
+      CASE WHEN e.sexo = 'Femenino' THEN 'Diputada' ELSE 'Diputado' END,
+      'padron_camara',
+      p.dip_id
+    FROM "public"."parliamentarians" p
+    JOIN entrada e ON e.dip_id = p.dip_id
+    WHERE p.dip_id IS NOT NULL
+      AND p.politician_id IS NULL
+    ON CONFLICT ("dip_id") WHERE "dip_id" IS NOT NULL
+    DO UPDATE SET
+      "full_name" = EXCLUDED."full_name",
+      "position" = EXCLUDED."position",
+      "origen" = EXCLUDED."origen"
+    RETURNING (xmax = 0) AS insertado
+  )
+  SELECT COUNT(*) FILTER (WHERE insertado) INTO creados FROM insertados;
+
+  -- 3. Vincular el parlamentario con su político por DIPID, en un solo UPDATE.
+  WITH entrada AS (
+    SELECT DISTINCT ON (BTRIM(x.dip_id)) BTRIM(x.dip_id) AS dip_id
+    FROM jsonb_to_recordset(COALESCE(datos, '[]'::jsonb)) AS x(dip_id TEXT)
+    WHERE NULLIF(BTRIM(x.dip_id), '') IS NOT NULL
+    ORDER BY BTRIM(x.dip_id)
+  ), vinculados_cte AS (
+    UPDATE "public"."parliamentarians" p
+    SET "politician_id" = po.id,
+        "match_confirmado" = TRUE,
+        "updated_at" = now()
+    FROM "public"."politicians" po
+    JOIN entrada e ON e.dip_id = po.dip_id
+    WHERE p.dip_id = po.dip_id
+      AND (p.politician_id IS NULL OR p.match_confirmado = FALSE)
+    RETURNING p.id
+  )
+  SELECT COUNT(*) INTO vinculados FROM vinculados_cte;
+
+  RETURN jsonb_build_object(
+    'diputados', total_diputados,
+    'creados', creados,
+    'vinculados', vinculados,
+    'nuevosDiputados', nuevos_diputados
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION "public"."importar_diputados"(JSONB) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION "public"."importar_diputados"(JSONB) TO service_role;
+
+COMMENT ON FUNCTION "public"."importar_diputados"(JSONB) IS
+  'Importa el padrón de diputados desde el JSON normalizado del endpoint. Upsert idempotente por dip_id, crea el político con origen padron_camara y vincula. Una sola llamada para no agotar el límite de subrequests de Cloudflare Workers.';
