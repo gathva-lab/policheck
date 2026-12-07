@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { AddSourceForm } from './AddSourceForm';
@@ -143,6 +144,7 @@ export function SourceIndex({
   sources,
   selectedId,
   onSelect,
+  isAuthenticated,
   zonaAnadirAbierta,
   onToggleAnadir,
   onSourceAdded,
@@ -196,11 +198,27 @@ export function SourceIndex({
           id="zona-anadir-fuente-panel"
           className="border-b bg-muted/30 px-6 py-4"
         >
-          <AddSourceForm
-            politicianId={politicianId}
-            onSuccess={onSourceAdded}
-            onCancel={onToggleAnadir}
-          />
+          {isAuthenticated ? (
+            <AddSourceForm
+              politicianId={politicianId}
+              onSuccess={onSourceAdded}
+              onCancel={onToggleAnadir}
+            />
+          ) : (
+            <div className="space-y-3" role="alert" data-testid="aviso-sesion">
+              <p className="text-sm text-muted-foreground">
+                Necesitas iniciar sesión para añadir una fuente.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button asChild size="sm">
+                  <Link href="/login">Iniciar sesión</Link>
+                </Button>
+                <Button asChild size="sm" variant="outline">
+                  <Link href="/registro">Crear cuenta</Link>
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       ) : null}
       <div
