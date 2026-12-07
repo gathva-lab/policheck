@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DiputadoCamara, VotacionDetalle, VotacionResumen } from '@/lib/external/camara';
+import { aFormatoRpc } from '@/lib/votaciones-rpc';
 
 const h = vi.hoisted(() => {
   const rpc = vi.fn();
@@ -196,7 +197,9 @@ describe('POST /api/maintenance/votaciones · boletín', () => {
       vinculados: 2,
       pendientes: [],
     });
-    expect(h.rpc).toHaveBeenCalledWith('guardar_votacion', { datos: DETALLE });
+    expect(h.rpc).toHaveBeenCalledWith('guardar_votacion', {
+      datos: aFormatoRpc(DETALLE),
+    });
 
     const segunda = await POST(solicitud({ accion: 'boletin', boletin: '17981-35' }));
     const cuerpoSegunda = (await segunda.json()) as Record<string, unknown>;

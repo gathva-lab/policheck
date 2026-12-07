@@ -9,6 +9,7 @@ import {
   type VotacionDetalle,
 } from '@/lib/external/camara';
 import { normalizarNombre } from '@/lib/external/senado';
+import { aFormatoRpc } from '@/lib/votaciones-rpc';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -87,7 +88,9 @@ async function guardarDetalle(
   boletin: string,
   detalle: VotacionDetalle
 ): Promise<{ votos: number; vinculados: number }> {
-  const { data, error } = await db.rpc('guardar_votacion', { datos: detalle });
+  const { data, error } = await db.rpc('guardar_votacion', {
+    datos: aFormatoRpc(detalle),
+  });
 
   if (error) {
     throw new ErrorProcesamiento(
