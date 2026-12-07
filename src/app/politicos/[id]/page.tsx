@@ -10,7 +10,14 @@ import { notFound } from "next/navigation";
 import { PoliticianSourcesPanel } from "@/components/politicians/PoliticianSourcesPanel";
 import { ID_ANCLA_ANADIR_FUENTE } from "@/components/politicians/source-index-anchor";
 import type { FuenteListado } from "@/components/politicians/SourceIndex";
+import { VotingRecord } from "@/components/politicians/VotingRecord";
 import { cargarMetricasPolitico } from "@/lib/politician-metrics-data";
+import {
+  cargarVotosDePolitico,
+  debeMostrarVotaciones,
+  type VotoPolitico,
+} from "@/lib/votaciones-data";
+import { calcularMetricasVotaciones } from "@/lib/votaciones-metrics";
 import { createClient } from "@/utils/supabase/server";
 import { Button } from "@/components/ui/button";
 
@@ -30,23 +37,36 @@ export default async function PoliticianProfilePage({ params }: { params: Promis
     notFound();
   }
 
+  // Los votos solo existen para diputados identificados por el DIPID de la
+  // Cámara. La consulta se lanza junto con las fuentes para no encadenar
+  // peticiones y se omite cuando la persona no es diputado.
+  const votosPromise: Promise<VotoPolitico[]> = politician.dip_id
+    ? cargarVotosDePolitico(supabase, politician.id)
+    : Promise.resolve([]);
+
   // Los agregados se calculan en el servidor a partir de `sources` y de los
   // reportes vigentes de `ai_reports` (de donde sale `content_nature`).
-  const metricas = await cargarMetricasPolitico(supabase, politician.id);
-
   // El panel recibe las fuentes ya cargadas: el índice y la lista de análisis
   // comparten los mismos datos y no vuelven a consultarlos en el cliente.
-  const { data: sources, error: sourcesError } = await supabase
-    .from("sources")
-    .select("*")
-    .eq("politician_id", politician.id)
-    .order("created_at", { ascending: false });
+  const [metricas, sourcesResult, votos] = await Promise.all([
+    cargarMetricasPolitico(supabase, politician.id),
+    supabase
+      .from("sources")
+      .select("*")
+      .eq("politician_id", politician.id)
+      .order("created_at", { ascending: false }),
+    votosPromise,
+  ]);
+
+  const { data: sources, error: sourcesError } = sourcesResult;
 
   if (sourcesError) {
     console.error("[politicos] Error leyendo fuentes:", sourcesError);
   }
 
   const fuentes = (sources ?? []) as FuenteListado[];
+  const mostrarVotaciones = debeMostrarVotaciones(politician.dip_id, votos);
+  const metricasVotaciones = calcularMetricasVotaciones(votos);
 
   return (
     <div className="container mx-auto p-4 md:p-8">
@@ -92,6 +112,10 @@ export default async function PoliticianProfilePage({ params }: { params: Promis
         metricas={metricas}
         isAuthenticated={Boolean(user)}
       />
+
+      {mostrarVotaciones ? (
+        <VotingRecord votos={votos} metricas={metricasVotaciones} />
+      ) : null}
     </div>
   );
 }
