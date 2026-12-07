@@ -227,9 +227,15 @@ export function SourceIndex({
       >
         <CardContent className="space-y-4 pt-4">
           {total === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No hay fuentes para este político todavía.
-            </p>
+            <div className="space-y-3" data-testid="estado-vacio-fuentes">
+              <p className="text-sm text-muted-foreground">
+                Este político aún no tiene fuentes analizadas. Añade un video o un artículo
+                para que Policheck lo evalúe.
+              </p>
+              <Button type="button" size="sm" onClick={onToggleAnadir}>
+                + Añadir fuente
+              </Button>
+            </div>
           ) : (
             <>
               <div className="grid grid-cols-2 gap-2">

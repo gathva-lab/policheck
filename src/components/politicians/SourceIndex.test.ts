@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createElement } from 'react';
+import { createElement, type ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
   SourceIndex,
@@ -25,38 +25,74 @@ function fuente(overrides: Partial<FuenteListado> = {}): FuenteListado {
   };
 }
 
+function props(overrides: Partial<ComponentProps<typeof SourceIndex>> = {}) {
+  return {
+    politicianId: 'politico-1',
+    sources: [fuente()],
+    selectedId: null,
+    onSelect: () => {},
+    isAuthenticated: false,
+    zonaAnadirAbierta: false,
+    onToggleAnadir: () => {},
+    onSourceAdded: () => {},
+    ...overrides,
+  };
+}
+
 describe('SourceIndex', () => {
   it('muestra el contador con el total de fuentes', () => {
     const html = renderToStaticMarkup(
-      createElement(SourceIndex, {
-        sources: [fuente(), fuente({ id: 'fuente-2', verdict: null })],
-        selectedId: null,
-        onSelect: () => {},
-      })
+      createElement(SourceIndex, props({ sources: [fuente(), fuente({ id: 'fuente-2', verdict: null })] }))
     );
 
     expect(html).toContain('FUENTES (2)');
   });
 
-  it('sin fuentes muestra un estado vacío', () => {
+  it('sin sesión muestra el botón para añadir fuente y no el aviso hasta abrirlo', () => {
+    const html = renderToStaticMarkup(createElement(SourceIndex, props()));
+
+    expect(html).toContain('+ Añadir fuente');
+    expect(html).not.toContain('Necesitas iniciar sesión para añadir una fuente.');
+  });
+
+  it('sin sesión, al abrir la zona muestra el aviso accionable con login y registro', () => {
     const html = renderToStaticMarkup(
-      createElement(SourceIndex, {
-        sources: [],
-        selectedId: null,
-        onSelect: () => {},
-      })
+      createElement(SourceIndex, props({ zonaAnadirAbierta: true }))
     );
 
-    expect(html).toContain('No hay fuentes para este político todavía.');
+    expect(html).toContain('Necesitas iniciar sesión para añadir una fuente.');
+    expect(html).toContain('href="/login"');
+    expect(html).toContain('href="/registro"');
+    expect(html).toContain('Crear cuenta');
+  });
+
+  it('con sesión, al abrir la zona renderiza el formulario inline', () => {
+    const html = renderToStaticMarkup(
+      createElement(SourceIndex, props({ isAuthenticated: true, zonaAnadirAbierta: true }))
+    );
+
+    expect(html).toContain('Añadir Nueva Fuente');
+    expect(html).toContain('https://ejemplo.com/noticia');
+    expect(html).not.toContain('Necesitas iniciar sesión para añadir una fuente.');
+  });
+
+  it('sin fuentes muestra el texto de bienvenida y el botón debajo', () => {
+    const html = renderToStaticMarkup(createElement(SourceIndex, props({ sources: [] })));
+
+    expect(html).toContain('Este político aún no tiene fuentes analizadas.');
+    expect(html).toContain('Añade un video o un artículo para que Policheck lo evalúe.');
+    expect(html).toContain('+ Añadir fuente');
   });
 
   it('marca visualmente y con aria-current la fuente seleccionada', () => {
     const html = renderToStaticMarkup(
-      createElement(SourceIndex, {
-        sources: [fuente({ id: 'fuente-seleccionada' })],
-        selectedId: 'fuente-seleccionada',
-        onSelect: () => {},
-      })
+      createElement(
+        SourceIndex,
+        props({
+          sources: [fuente({ id: 'fuente-seleccionada' })],
+          selectedId: 'fuente-seleccionada',
+        })
+      )
     );
 
     expect(html).toContain('border-primary');
