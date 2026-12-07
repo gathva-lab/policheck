@@ -11,7 +11,7 @@ export const ARTICLE_EXTRACTION_BUDGET_MS = 20000;
 export const MIN_CONTENT_CHARS = 200;
 // Espera exponencial entre reintentos completos de extracción. Solo se aplica
 // cuando el fallo es transitorio (red o bloqueo de YouTube).
-export const TRANSCRIPT_RETRY_DELAYS_MS = [500, 1500] as const;
+export const TRANSCRIPT_RETRY_DELAYS_MS = [2000, 5000, 10000, 20000] as const;
 
 const BROWSER_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36';
@@ -420,7 +420,8 @@ async function extractYoutubeAttempt(url: string): Promise<YoutubeAttemptResult>
     content: null,
     error: new NoTranscriptError(
       'Este video no tiene subtítulos ni descripción con texto suficiente.',
-      false
+      false,
+      'sin_subtitulos'
     ),
   };
 }

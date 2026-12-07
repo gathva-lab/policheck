@@ -194,6 +194,7 @@ describe('extractYoutube fallback por captionTracks', () => {
       );
       expect(error).toBeInstanceOf(NoTranscriptError);
       expect((error as NoTranscriptError).retryable).toBe(true);
+      expect((error as NoTranscriptError).reason).toBe('bloqueo_youtube');
       expect((error as NoTranscriptError).message).toBe(
         'YouTube está limitando las peticiones desde este servidor. Vuelve a intentarlo en unos minutos.'
       );
@@ -201,10 +202,9 @@ describe('extractYoutube fallback por captionTracks', () => {
       timerSpy.mockRestore();
     }
 
-    // Dos intentos de transcripción por cada una de las 3 pasadas completas.
-    expect(h.transcript).toHaveBeenCalledTimes(6);
-    expect(delays).toContain(500);
-    expect(delays).toContain(1500);
+    // Dos intentos de transcripción por cada una de las 5 pasadas completas.
+    expect(h.transcript).toHaveBeenCalledTimes(10);
+    expect(delays).toEqual(expect.arrayContaining([2000, 5000, 10000, 20000]));
   });
 
   it('usa el reintento cuando falla youtube-transcript y no hay captionTracks', async () => {
