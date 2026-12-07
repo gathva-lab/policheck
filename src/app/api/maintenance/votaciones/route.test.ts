@@ -209,6 +209,23 @@ describe('POST /api/maintenance/votaciones · boletín', () => {
     expect(cuerpoSegunda).toEqual(cuerpoPrimera);
   });
 
+  it('no guarda una votación con totales > 0 y cero votos nominales', async () => {
+    h.fetchVotacionesPorBoletin.mockResolvedValue([RESUMEN]);
+    h.fetchVotacionDetalle.mockResolvedValue({ ...DETALLE, votos: [] });
+    const { POST } = await import('./route');
+
+    const response = await POST(solicitud({ accion: 'boletin', boletin: '17981-35' }));
+    const body = (await response.json()) as Record<string, unknown>;
+
+    expect(response.status).toBe(500);
+    expect(h.rpc).not.toHaveBeenCalled();
+    expect(body).toMatchObject({
+      ok: false,
+      detalle: expect.stringMatching(/totales/i),
+      contexto: { boletin: '17981-35', votacionId: '91745' },
+    });
+  });
+
   it('devuelve 502 accionable si el WS del listado falla', async () => {
     h.fetchVotacionesPorBoletin.mockRejectedValue(
       new Error('La Cámara respondió HTTP 500 al pedir el listado')

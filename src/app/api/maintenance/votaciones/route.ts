@@ -75,6 +75,15 @@ class ErrorProcesamiento extends Error {
   }
 }
 
+function totalesEsperadosDe(detalle: VotacionDetalle): number {
+  return (
+    detalle.totales.afirmativos +
+    detalle.totales.negativos +
+    detalle.totales.abstenciones +
+    detalle.totales.dispensados
+  );
+}
+
 interface ConteoBoletin {
   boletin: string;
   votaciones: number;
@@ -88,6 +97,22 @@ async function guardarDetalle(
   boletin: string,
   detalle: VotacionDetalle
 ): Promise<{ votos: number; vinculados: number }> {
+  const totalesEsperados = totalesEsperadosDe(detalle);
+
+  if (totalesEsperados > 0 && detalle.votos.length === 0) {
+    throw new ErrorProcesamiento(
+      'La votación tiene totales pero no se parsearon votos nominales',
+      {
+        message: 'La votación tiene totales pero no se parsearon votos nominales',
+        totalesEsperados,
+        votos: 0,
+        votacionId: detalle.resumen.id,
+      },
+      { boletin, votacionId: detalle.resumen.id },
+      500
+    );
+  }
+
   const { data, error } = await db.rpc('guardar_votacion', {
     datos: aFormatoRpc(detalle),
   });
@@ -194,6 +219,7 @@ function respuestaDeError(error: unknown) {
   if (error instanceof ErrorProcesamiento) {
     return NextResponse.json(
       {
+        ok: false,
         error: error.message,
         ...error.info,
         contexto: error.contexto,
@@ -202,7 +228,7 @@ function respuestaDeError(error: unknown) {
     );
   }
   return NextResponse.json(
-    { error: 'No se pudo procesar la solicitud', ...detalleError(error) },
+    { ok: false, error: 'No se pudo procesar la solicitud', ...detalleError(error) },
     { status: 500 }
   );
 }
