@@ -209,6 +209,24 @@ describe('POST /api/maintenance/votaciones · boletín', () => {
     expect(cuerpoSegunda).toEqual(cuerpoPrimera);
   });
 
+  it('devuelve ok: false si la RPC guarda 0 votos con totales > 0', async () => {
+    h.fetchVotacionesPorBoletin.mockResolvedValue([RESUMEN]);
+    h.fetchVotacionDetalle.mockResolvedValue(DETALLE);
+    h.rpc.mockResolvedValue({ data: { votos: 0, vinculados: 0 }, error: null });
+    const { POST } = await import('./route');
+
+    const response = await POST(solicitud({ accion: 'boletin', boletin: '17981-35' }));
+    const body = (await response.json()) as Record<string, unknown>;
+
+    expect(response.status).toBe(500);
+    expect(h.rpc).toHaveBeenCalledTimes(1);
+    expect(body).toMatchObject({
+      ok: false,
+      detalle: expect.stringMatching(/no guardó votos/i),
+      contexto: { boletin: '17981-35', votacionId: '91745' },
+    });
+  });
+
   it('no guarda una votación con totales > 0 y cero votos nominales', async () => {
     h.fetchVotacionesPorBoletin.mockResolvedValue([RESUMEN]);
     h.fetchVotacionDetalle.mockResolvedValue({ ...DETALLE, votos: [] });

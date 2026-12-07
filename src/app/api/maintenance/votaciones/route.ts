@@ -127,13 +127,28 @@ async function guardarDetalle(
   }
 
   const guardado = (data ?? {}) as { votos?: unknown; vinculados?: unknown };
-  return {
-    votos: typeof guardado.votos === 'number' ? guardado.votos : Number(guardado.votos ?? 0),
-    vinculados:
-      typeof guardado.vinculados === 'number'
-        ? guardado.vinculados
-        : Number(guardado.vinculados ?? 0),
-  };
+  const votos =
+    typeof guardado.votos === 'number' ? guardado.votos : Number(guardado.votos ?? 0);
+  const vinculados =
+    typeof guardado.vinculados === 'number'
+      ? guardado.vinculados
+      : Number(guardado.vinculados ?? 0);
+
+  if (votos === 0 && totalesEsperados > 0) {
+    throw new ErrorProcesamiento(
+      'La RPC no guardó votos nominales aunque la votación tiene totales',
+      {
+        message: 'La RPC no guardó votos nominales aunque la votación tiene totales',
+        votos,
+        totalesEsperados,
+        votacionId: detalle.resumen.id,
+      },
+      { boletin, votacionId: detalle.resumen.id },
+      500
+    );
+  }
+
+  return { votos, vinculados };
 }
 
 async function procesarBoletin(db: ClienteAdmin, boletin: string): Promise<ConteoBoletin> {
