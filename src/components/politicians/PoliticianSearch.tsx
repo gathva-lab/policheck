@@ -88,9 +88,14 @@ export function PoliticianSearchView({
             aria-live="polite"
           >
             {consultaActiva
-              ? `${filtrados.length} resultados`
-              : `Mostrando ${filtrados.length} de ${total} políticos`}
+              ? `${filtrados.length} resultados en esta página`
+              : `Mostrando ${filtrados.length} de ${total} en esta página`}
           </p>
+          {total > 0 && (
+            <p className="mt-1 text-center text-[11px] text-muted-foreground/80">
+              La búsqueda filtra la página actual. Usa la paginación para ver el resto.
+            </p>
+          )}
         </div>
       </div>
 

@@ -7,6 +7,7 @@ import {
   colorFromLabel,
   clampScore,
   isVerdictLabel,
+  promediarVeracidadPorPolitico,
 } from './veracity';
 
 describe('tierFromScore (taxonomía 0-100)', () => {
@@ -126,5 +127,29 @@ describe('helpers', () => {
     for (const label of ['verdadero', 'verdadero_pero', 'discutible', 'apresurado', 'exagerado', 'enganoso', 'insostenible', 'inchequeable', 'anejo']) {
       expect(tierFromLabel(label)).not.toBeNull();
     }
+  });
+});
+
+
+describe('promediarVeracidadPorPolitico', () => {
+  it('promedia los scores de cada político y redondea', () => {
+    const promedios = promediarVeracidadPorPolitico([
+      { politician_id: 'a', verdict_score: 70 },
+      { politician_id: 'a', verdict_score: 81 },
+      { politician_id: 'b', verdict_score: 40 },
+    ]);
+
+    expect(promedios.get('a')).toBe(76);
+    expect(promedios.get('b')).toBe(40);
+  });
+
+  it('ignora scores nulos y deja fuera a quien no tiene fuentes válidas', () => {
+    const promedios = promediarVeracidadPorPolitico([
+      { politician_id: 'a', verdict_score: null },
+      { politician_id: 'b', verdict_score: 60 },
+    ]);
+
+    expect(promedios.has('a')).toBe(false);
+    expect(promedios.get('b')).toBe(60);
   });
 });

@@ -1,6 +1,13 @@
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { PoliticianSearch } from "@/components/politicians/PoliticianSearch";
+import { PoliticianPagination } from "@/components/politicians/PoliticianPagination";
+import {
+  POLITICOS_POR_PAGINA,
+  calcularPagina,
+  leerPagina,
+} from "@/lib/home-pagination";
+import { promediarVeracidadPorPolitico } from "@/lib/veracity";
 import { Users2, ShieldCheck } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -15,35 +22,66 @@ interface PoliticianRow {
   veracity_score?: number | null;
 }
 
-export default async function Home() {
-  const [{ data: politicians, error }, { data: sourceScores }] = await Promise.all([
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+const COLUMNAS_POLITICO = "id, full_name, political_party, position, profile_image_url";
+
+export default async function Home({ searchParams }: { searchParams: SearchParams }) {
+  const params = await searchParams;
+  const paginaSolicitada = leerPagina(params.pagina);
+
+  // Se traen solo las 24 filas de la página: renderizar las 203 tarjetas agota
+  // los 10 ms de CPU por petición de Cloudflare Workers Free (error 1102).
+  const consultarPagina = (desde: number, hasta: number) =>
     supabase
       .from("politicians")
-      .select("id, full_name, political_party, position, profile_image_url")
-      .order("full_name", { ascending: true }),
-    supabase
-      .from("sources")
-      .select("politician_id, verdict_score")
-      .eq("requires_review", false)
-      .not("verdict_score", "is", null),
-  ]);
+      .select(COLUMNAS_POLITICO, { count: "exact" })
+      .order("full_name", { ascending: true })
+      .range(desde, hasta);
 
-  // Score agregado del político: promedio de verdict_score de sus fuentes verificadas (0-100)
-  const scoresByPolitician = new Map<string, number[]>();
-  for (const row of sourceScores ?? []) {
-    const list = scoresByPolitician.get(row.politician_id) ?? [];
-    list.push(Number(row.verdict_score));
-    scoresByPolitician.set(row.politician_id, list);
+  let desde = (paginaSolicitada - 1) * POLITICOS_POR_PAGINA;
+  let hasta = desde + POLITICOS_POR_PAGINA - 1;
+  let respuesta = await consultarPagina(desde, hasta);
+
+  const totalCount = respuesta.count ?? 0;
+  const paginaCalculada = calcularPagina(paginaSolicitada, totalCount);
+  const { pagina, totalPaginas } = paginaCalculada;
+
+  // Si se pidió una página fuera de rango, se repite la consulta ya ajustada.
+  if (
+    !respuesta.error &&
+    (paginaCalculada.desde !== desde || paginaCalculada.hasta !== hasta)
+  ) {
+    desde = paginaCalculada.desde;
+    hasta = paginaCalculada.hasta;
+    respuesta = await consultarPagina(desde, hasta);
   }
 
-  const withScores: PoliticianRow[] = (politicians ?? []).map((p) => {
-    const scores = scoresByPolitician.get(p.id);
-    const average =
-      scores && scores.length > 0 ? Math.round(scores.reduce((acc, s) => acc + s, 0) / scores.length) : null;
-    return { ...p, veracity_score: average };
-  });
+  const { data: politicians, error } = respuesta;
+  // Cinturón de seguridad: aunque la consulta fallara, la home nunca recibe más
+  // de una página de tarjetas.
+  const visibles = (politicians ?? []).slice(0, POLITICOS_POR_PAGINA);
 
-  const totalCount = politicians?.length ?? 0;
+  // El score agregado se consulta solo para los políticos de la página actual.
+  const idsPagina = visibles.map((politician) => politician.id);
+  let sourceScores: Array<{ politician_id: string; verdict_score: number | null }> = [];
+  if (idsPagina.length > 0) {
+    const { data } = await supabase
+      .from("sources")
+      .select("politician_id, verdict_score")
+      .in("politician_id", idsPagina)
+      .eq("requires_review", false)
+      .not("verdict_score", "is", null);
+    sourceScores = data ?? [];
+  }
+
+  // Score agregado del político (0-100), calculado una sola vez por página.
+  const scoresByPolitician = promediarVeracidadPorPolitico(sourceScores);
+
+  const withScores: PoliticianRow[] = visibles.map((p) => ({
+    ...p,
+    veracity_score: scoresByPolitician.get(p.id) ?? null,
+  }));
 
   return (
     <div className="min-h-screen bg-background">
@@ -113,7 +151,12 @@ export default async function Home() {
           </div>
         )}
 
-        {!error && <PoliticianSearch politicians={withScores} />}
+        {!error && (
+          <>
+            <PoliticianSearch politicians={withScores} />
+            <PoliticianPagination pagina={pagina} totalPaginas={totalPaginas} />
+          </>
+        )}
       </main>
 
       {/* Footer */}
