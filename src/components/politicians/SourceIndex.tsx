@@ -2,6 +2,9 @@
 
 import { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { AddSourceForm } from './AddSourceForm';
+import { ID_ANCLA_ANADIR_FUENTE } from './source-index-anchor';
 import { cn } from '@/lib/utils';
 import {
   colorFromLabel,
@@ -124,13 +127,27 @@ function BadgeVeredicto({ fuente }: { fuente: FuenteListado }) {
 }
 
 interface SourceIndexProps {
+  politicianId: string;
   sources: FuenteListado[];
   selectedId: string | null;
   onSelect: (sourceId: string) => void;
+  isAuthenticated: boolean;
+  zonaAnadirAbierta: boolean;
+  onToggleAnadir: () => void;
+  onSourceAdded: (sourceId: string | null) => void;
   className?: string;
 }
 
-export function SourceIndex({ sources, selectedId, onSelect, className }: SourceIndexProps) {
+export function SourceIndex({
+  politicianId,
+  sources,
+  selectedId,
+  onSelect,
+  zonaAnadirAbierta,
+  onToggleAnadir,
+  onSourceAdded,
+  className,
+}: SourceIndexProps) {
   const [filtroVeredicto, setFiltroVeredicto] = useState<FiltroVeredicto>('todos');
   const [filtroTipo, setFiltroTipo] = useState<FiltroTipo>('todos');
   const [abiertoMovil, setAbiertoMovil] = useState(false);
@@ -139,25 +156,53 @@ export function SourceIndex({ sources, selectedId, onSelect, className }: Source
   const total = sources.length;
 
   return (
-    <Card className={cn('overflow-hidden', className)} data-testid="source-index">
+    <Card
+      id={ID_ANCLA_ANADIR_FUENTE}
+      className={cn('scroll-mt-24 overflow-hidden', className)}
+      data-testid="source-index"
+    >
       <CardHeader className="border-b pb-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-start justify-between gap-2">
           <CardTitle className="text-sm font-bold uppercase tracking-widest">
             FUENTES ({total})
           </CardTitle>
-          {total > 0 ? (
-            <button
+          <div className="flex flex-col items-end gap-1">
+            <Button
               type="button"
-              onClick={() => setAbiertoMovil((abierto) => !abierto)}
-              aria-expanded={abiertoMovil}
-              aria-controls="source-index-contenido"
-              className="rounded-md px-2 py-1 text-xs font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 lg:hidden"
+              size="sm"
+              onClick={onToggleAnadir}
+              aria-expanded={zonaAnadirAbierta}
+              aria-controls="zona-anadir-fuente-panel"
+              data-testid="boton-anadir-fuente"
             >
-              {abiertoMovil ? 'Ocultar fuentes' : `Ver las ${total} fuentes revisadas`}
-            </button>
-          ) : null}
+              + Añadir fuente
+            </Button>
+            {total > 0 ? (
+              <button
+                type="button"
+                onClick={() => setAbiertoMovil((abierto) => !abierto)}
+                aria-expanded={abiertoMovil}
+                aria-controls="source-index-contenido"
+                className="rounded-md px-1 py-1 text-xs font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 lg:hidden"
+              >
+                {abiertoMovil ? 'Ocultar fuentes' : `Ver las ${total} fuentes revisadas`}
+              </button>
+            ) : null}
+          </div>
         </div>
       </CardHeader>
+      {zonaAnadirAbierta ? (
+        <div
+          id="zona-anadir-fuente-panel"
+          className="border-b bg-muted/30 px-6 py-4"
+        >
+          <AddSourceForm
+            politicianId={politicianId}
+            onSuccess={onSourceAdded}
+            onCancel={onToggleAnadir}
+          />
+        </div>
+      ) : null}
       <div
         id="source-index-contenido"
         className={cn(total > 0 && !abiertoMovil && 'hidden lg:block')}
