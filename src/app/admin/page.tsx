@@ -11,7 +11,8 @@ import { Label } from '@/components/ui/label';
 interface Politician {
   id: string;
   full_name: string;
-  political_party: string;
+  // La base permite NULL aunque el formulario siempre envíe un string.
+  political_party: string | null;
   position: string;
   bio: string;
 }
@@ -210,7 +211,7 @@ export default function AdminPage() {
                 {politicians.map((politician) => (
                   <div key={politician.id} className="p-3 border rounded">
                     <h3 className="font-semibold">{politician.full_name}</h3>
-                    <p className="text-sm text-gray-600">{politician.political_party}</p>
+                    <p className="text-sm text-gray-600">{politician.political_party ?? 'Sin partido'}</p>
                     <p className="text-sm text-gray-600">{politician.position}</p>
                     <p className="text-xs text-gray-400 mt-1">ID: {politician.id}</p>
                     <a

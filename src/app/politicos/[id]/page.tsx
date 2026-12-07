@@ -62,7 +62,7 @@ export default async function PoliticianProfilePage({ params }: { params: Promis
             <div className="flex flex-col">
               <CardTitle className="text-3xl">{politician.full_name}</CardTitle>
               <CardDescription className="text-lg">
-                {politician.position} - {politician.political_party}
+                {politician.position} - {politician.political_party?.trim() || "Sin partido"}
               </CardDescription>
               {politician.image_source === "wikidata" && politician.image_credit_url ? (
                 <a

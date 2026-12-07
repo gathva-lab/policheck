@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { PoliticianCard } from './PoliticianCard';
+import {
+  NEUTRAL_PARTY_COLOR,
+  PoliticianCard,
+  getPartyColor,
+} from './PoliticianCard';
 
 const basePolitician = {
   id: 'politico-1',
@@ -60,5 +64,33 @@ describe('PoliticianCard', () => {
     );
 
     expect(html).not.toContain('Imagen: Wikimedia Commons');
+  });
+
+  it('con political_party null renderiza sin excepción y muestra «Sin partido»', () => {
+    const html = renderToStaticMarkup(
+      createElement(PoliticianCard, {
+        politician: { ...basePolitician, political_party: null },
+      })
+    );
+
+    expect(html).toContain('Sin partido');
+  });
+
+  it('con political_party vacío también muestra «Sin partido»', () => {
+    const html = renderToStaticMarkup(
+      createElement(PoliticianCard, {
+        politician: { ...basePolitician, political_party: '   ' },
+      })
+    );
+
+    expect(html).toContain('Sin partido');
+  });
+
+  it('getPartyColor(null) devuelve el color neutro', () => {
+    expect(getPartyColor(null)).toBe(NEUTRAL_PARTY_COLOR);
+  });
+
+  it('getPartyColor("") devuelve el color neutro', () => {
+    expect(getPartyColor('')).toBe(NEUTRAL_PARTY_COLOR);
   });
 });
