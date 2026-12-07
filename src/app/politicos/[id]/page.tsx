@@ -8,9 +8,11 @@ import {
 } from "@/components/ui/card";
 import { notFound } from "next/navigation";
 import { PoliticianSourcesPanel } from "@/components/politicians/PoliticianSourcesPanel";
+import { ID_ANCLA_ANADIR_FUENTE } from "@/components/politicians/source-index-anchor";
 import type { FuenteListado } from "@/components/politicians/SourceIndex";
 import { cargarMetricasPolitico } from "@/lib/politician-metrics-data";
 import { createClient } from "@/utils/supabase/server";
+import { Button } from "@/components/ui/button";
 
 export default async function PoliticianProfilePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -73,6 +75,9 @@ export default async function PoliticianProfilePage({ params }: { params: Promis
                 </a>
               ) : null}
             </div>
+            <Button asChild variant="secondary" size="sm" className="mt-3 self-start lg:hidden">
+              <a href={`#${ID_ANCLA_ANADIR_FUENTE}`}>+ Añadir fuente</a>
+            </Button>
           </div>
         </CardHeader>
         <CardContent>
