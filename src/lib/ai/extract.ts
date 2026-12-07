@@ -19,6 +19,13 @@ const BROWSER_ACCEPT_LANGUAGE = 'es-CL,es;q=0.9,en;q=0.8';
 
 export type TranscriptMethod = 'youtube-transcript' | 'caption-tracks' | 'retry';
 
+// Categoría del fallo de extracción. `bloqueo_probable` es transitorio: la
+// página no era la de un video normal (sin título, descripción ni subtítulos).
+export type NoTranscriptReason =
+  | 'bloqueo_probable'
+  | 'bloqueo_youtube'
+  | 'sin_subtitulos';
+
 export interface ExtractedContent {
   title: string;
   text: string;
@@ -40,11 +47,17 @@ export class NoTranscriptError extends Error {
   // true cuando el fallo es transitorio (red o límite de YouTube) y conviene
   // reintentar; false cuando el video simplemente no tiene texto disponible.
   readonly retryable: boolean;
+  readonly reason: NoTranscriptReason;
 
-  constructor(message: string, retryable = false) {
+  constructor(
+    message: string,
+    retryable = false,
+    reason: NoTranscriptReason = retryable ? 'bloqueo_youtube' : 'sin_subtitulos'
+  ) {
     super(message);
     this.name = 'NoTranscriptError';
     this.retryable = retryable;
+    this.reason = reason;
   }
 }
 
@@ -188,8 +201,11 @@ async function fetchYoutubePage(url: string): Promise<string | null> {
   try {
     const page = await fetch(url, {
       headers: {
+        // Cabeceras de un navegador normal: reducen el bloqueo sin evadir nada.
         'User-Agent': BROWSER_USER_AGENT,
         'Accept-Language': BROWSER_ACCEPT_LANGUAGE,
+        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        Referer: 'https://www.youtube.com/',
       },
       redirect: 'follow',
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
@@ -366,19 +382,36 @@ async function extractYoutubeAttempt(url: string): Promise<YoutubeAttemptResult>
     };
   }
 
+  // Sin título, sin descripción y sin captionTracks: la página no es la de un
+  // video normal. Es bloqueo temporal, no ausencia de subtítulos.
+  const bloqueoProbable =
+    !titleObtained && description.trim().length === 0 && !captionTracksPresent;
+  if (bloqueoProbable) {
+    return {
+      content: null,
+      error: new NoTranscriptError(
+        'YouTube no devolvió la página del video. Es probable que esté limitando las peticiones desde este servidor. Inténtalo de nuevo en unos minutos.',
+        true,
+        'bloqueo_probable'
+      ),
+    };
+  }
+
   // Bloqueo: el HTML no trae captionTracks, no hay descripción y el título sí se
-  // obtuvo. También se considera transitorio si la página no cargó o si había
-  // pistas de subtítulos pero falló su descarga.
+  // obtuvo. También se considera transitorio si la página no cargó, si no se
+  // pudo leer el título o si había pistas de subtítulos pero falló su descarga.
   const blocked =
     (!captionTracksPresent && description.trim().length === 0 && titleObtained) ||
     !pageLoaded ||
+    !titleObtained ||
     captionTracksPresent;
   if (blocked) {
     return {
       content: null,
       error: new NoTranscriptError(
         'YouTube está limitando las peticiones desde este servidor. Vuelve a intentarlo en unos minutos.',
-        true
+        true,
+        'bloqueo_youtube'
       ),
     };
   }

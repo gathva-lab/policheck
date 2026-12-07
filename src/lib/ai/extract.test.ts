@@ -14,6 +14,7 @@ import {
   fetchTranscript,
   NoTranscriptError,
   parseTimedText,
+  TRANSCRIPT_RETRY_DELAYS_MS,
   TRANSCRIPT_TIMEOUT_MS,
 } from './extract';
 
@@ -119,13 +120,54 @@ describe('extractYoutube fallback por captionTracks', () => {
 
     expect(error).toBeInstanceOf(NoTranscriptError);
     expect((error as NoTranscriptError).retryable).toBe(false);
+    expect((error as NoTranscriptError).reason).toBe('sin_subtitulos');
     expect((error as NoTranscriptError).message).toBe(
       'Este video no tiene subtítulos ni descripción con texto suficiente.'
     );
     expect(h.transcript).toHaveBeenCalledTimes(2);
   });
 
-  it('reintenta con espera exponencial cuando YouTube bloquea las peticiones', async () => {
+  it('clasifica como bloqueo_probable si no hay título, descripción ni captionTracks', async () => {
+    const delays: number[] = [];
+    const realSetTimeout = global.setTimeout;
+    const timerSpy = vi.spyOn(global, 'setTimeout').mockImplementation(((
+      callback: (...args: unknown[]) => void,
+      ms?: number,
+      ...args: unknown[]
+    ) => {
+      delays.push(Number(ms));
+      const wait = (TRANSCRIPT_RETRY_DELAYS_MS as readonly number[]).includes(Number(ms))
+        ? 0
+        : ms;
+      return realSetTimeout(callback, wait, ...args);
+    }) as typeof setTimeout);
+
+    h.transcript.mockResolvedValue([]);
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/oembed')) return new Response('', { status: 403 });
+      return new Response('<html><head></head><body></body></html>', { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    try {
+      const error = await extractYoutube('https://www.youtube.com/watch?v=abc').catch(
+        (caught: unknown) => caught
+      );
+      expect(error).toBeInstanceOf(NoTranscriptError);
+      expect((error as NoTranscriptError).retryable).toBe(true);
+      expect((error as NoTranscriptError).reason).toBe('bloqueo_probable');
+      expect((error as NoTranscriptError).message).toBe(
+        'YouTube no devolvió la página del video. Es probable que esté limitando las peticiones desde este servidor. Inténtalo de nuevo en unos minutos.'
+      );
+    } finally {
+      timerSpy.mockRestore();
+    }
+
+    expect(delays).toEqual(expect.arrayContaining([2000, 5000, 10000, 20000]));
+  });
+
+  it('reintenta con esperas más largas cuando YouTube bloquea las peticiones', async () => {
     const delays: number[] = [];
     const realSetTimeout = global.setTimeout;
     const timerSpy = vi.spyOn(global, 'setTimeout').mockImplementation(((
@@ -136,7 +178,9 @@ describe('extractYoutube fallback por captionTracks', () => {
       delays.push(Number(ms));
       // Solo se aceleran las esperas entre reintentos; los timeouts reales se
       // dejan intactos para no alterar el presupuesto de extracción.
-      const wait = ms === 500 || ms === 1500 ? 0 : ms;
+      const wait = (TRANSCRIPT_RETRY_DELAYS_MS as readonly number[]).includes(Number(ms))
+        ? 0
+        : ms;
       return realSetTimeout(callback, wait, ...args);
     }) as typeof setTimeout);
 
