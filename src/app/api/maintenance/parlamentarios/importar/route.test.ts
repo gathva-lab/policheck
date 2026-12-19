@@ -68,6 +68,40 @@ describe('POST /api/maintenance/parlamentarios/importar', () => {
     });
   });
 
+  it('devuelve candidatosDuplicados sin crear duplicados', async () => {
+    h.rpc.mockResolvedValue({
+      data: {
+        creados: 0,
+        vinculados: 0,
+        candidatosDuplicados: [
+          {
+            nombrPadron: 'Gonzalo Winter Etcheberry',
+            politicianId: 'politico-manual',
+            nombrePolitico: 'Gonzalo Winter',
+          },
+        ],
+      },
+      error: null,
+    });
+    const { POST } = await import('./route');
+
+    const response = await POST(solicitud());
+    const body = (await response.json()) as {
+      creados: number;
+      candidatosDuplicados: Array<Record<string, unknown>>;
+    };
+
+    expect(response.status).toBe(200);
+    expect(body.creados).toBe(0);
+    expect(body.candidatosDuplicados).toEqual([
+      {
+        nombrPadron: 'Gonzalo Winter Etcheberry',
+        politicianId: 'politico-manual',
+        nombrePolitico: 'Gonzalo Winter',
+      },
+    ]);
+  });
+
   it('devuelve 500 con el detalle, código y hint cuando la RPC falla', async () => {
     h.rpc.mockResolvedValue({
       data: null,
