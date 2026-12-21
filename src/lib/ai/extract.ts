@@ -454,7 +454,7 @@ async function extractYoutubeAttempt(url: string): Promise<YoutubeAttemptResult>
   return {
     content: null,
     error: new NoTranscriptError(
-      'Este video no tiene subtítulos ni descripción con texto suficiente.',
+      'No se pudo obtener el texto del video ni de sus subtítulos. Si el video no tiene subtítulos ni descripción, no puede analizarse: Policheck solo analiza texto.',
       false,
       'sin_subtitulos'
     ),
@@ -472,7 +472,7 @@ async function extractYoutubeWithRetries(url: string): Promise<ExtractedContent>
     let error =
       result.error ??
       new NoTranscriptError(
-        'Este video no tiene subtítulos ni descripción con texto suficiente.',
+        'No se pudo obtener el texto del video ni de sus subtítulos. Si el video no tiene subtítulos ni descripción, no puede analizarse: Policheck solo analiza texto.',
         false
       );
     // Si en algún intento la página traía pistas de subtítulos y su descarga

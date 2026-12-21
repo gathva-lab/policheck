@@ -141,7 +141,7 @@ describe('extractYoutube fallback por captionTracks', () => {
     expect((error as NoTranscriptError).retryable).toBe(false);
     expect((error as NoTranscriptError).reason).toBe('sin_subtitulos');
     expect((error as NoTranscriptError).message).toBe(
-      'Este video no tiene subtítulos ni descripción con texto suficiente.'
+      'No se pudo obtener el texto del video ni de sus subtítulos. Si el video no tiene subtítulos ni descripción, no puede analizarse: Policheck solo analiza texto.'
     );
     expect(h.transcript).toHaveBeenCalledTimes(2);
   });
