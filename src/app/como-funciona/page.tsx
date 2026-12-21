@@ -78,6 +78,31 @@ export default function ComoFuncionaPage() {
 
           <section>
             <h2 className="text-xl font-semibold md:text-2xl">
+              Qué necesita un video para analizarse
+            </h2>
+            <p className="mt-3 leading-relaxed text-muted-foreground">
+              PoliCheck no ve ni escucha el video: trabaja con su transcripción
+              (subtítulos) y con su descripción.
+            </p>
+            <ul className="mt-3 list-disc space-y-2 pl-5 leading-relaxed text-muted-foreground">
+              <li>
+                Si el video no tiene subtítulos ni una descripción de al menos 200
+                caracteres, no se puede analizar y el sistema lo indica.
+              </li>
+              <li>
+                Si YouTube limita la descarga de la página desde el servidor, se avisa
+                con el motivo real: una limitación de acceso, no la ausencia de
+                subtítulos.
+              </li>
+            </ul>
+            <p className="mt-3 leading-relaxed text-muted-foreground">
+              Los subtítulos no se evitan: son la materia prima del análisis. Lo que se
+              cuida es que un bloqueo temporal no se confunda con un video sin texto.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="text-xl font-semibold md:text-2xl">
               Cómo se calcula el perfil de un político
             </h2>
             <p className="mt-3 leading-relaxed text-muted-foreground">
