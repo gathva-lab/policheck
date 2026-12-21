@@ -144,6 +144,43 @@ describe('POST /api/maintenance/votaciones · diputados', () => {
     });
   });
 
+  it('propaga candidatosDuplicados del padrón de diputados', async () => {
+    h.fetchDiputadosVigentes.mockResolvedValue(DIPUTADOS.slice(0, 1));
+    h.rpc.mockResolvedValue({
+      data: {
+        diputados: 1,
+        creados: 0,
+        vinculados: 0,
+        nuevosDiputados: 1,
+        candidatosDuplicados: [
+          {
+            nombrPadron: 'René Manuel García García',
+            politicianId: 'politico-manual',
+            nombrePolitico: 'René García',
+          },
+        ],
+      },
+      error: null,
+    });
+    const { POST } = await import('./route');
+
+    const response = await POST(solicitud({ accion: 'diputados' }));
+    const body = (await response.json()) as Record<string, unknown>;
+
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({
+      ok: true,
+      creados: 0,
+      candidatosDuplicados: [
+        {
+          nombrPadron: 'René Manuel García García',
+          politicianId: 'politico-manual',
+          nombrePolitico: 'René García',
+        },
+      ],
+    });
+  });
+
   it('devuelve 500 con detalle, código y hint si la RPC falla', async () => {
     h.fetchDiputadosVigentes.mockResolvedValue(DIPUTADOS);
     h.rpc.mockResolvedValue({
