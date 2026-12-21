@@ -10,6 +10,7 @@ vi.mock('youtube-transcript', () => ({
 
 import {
   decodeHtmlEntities,
+  esDescripcionGenerica,
   extractYoutube,
   fetchTranscript,
   NoTranscriptError,
@@ -78,6 +79,24 @@ describe('fetchTranscript', () => {
   });
 });
 
+describe('esDescripcionGenerica', () => {
+  it('detecta las páginas genéricas en español e inglés', () => {
+    expect(esDescripcionGenerica('')).toBe(false);
+    expect(
+      esDescripcionGenerica(
+        'Disfruta los videos y la música que te encantan, sube contenido original y compártelo con tus amigos, familiares y el resto del mundo en YouTube.'
+      )
+    ).toBe(true);
+    expect(
+      esDescripcionGenerica('Enjoy the videos and music you love, upload original content')
+    ).toBe(true);
+  });
+
+  it('no confunde descripciones reales con la página genérica', () => {
+    expect(esDescripcionGenerica('Descripción real del video con datos verificables.')).toBe(false);
+  });
+});
+
 describe('extractYoutube fallback por captionTracks', () => {
   it('recupera la transcripción del HTML y prefiere la pista en español', async () => {
     h.transcript.mockResolvedValue([]);
@@ -125,6 +144,60 @@ describe('extractYoutube fallback por captionTracks', () => {
       'Este video no tiene subtítulos ni descripción con texto suficiente.'
     );
     expect(h.transcript).toHaveBeenCalledTimes(2);
+  });
+
+  it('trata la página genérica de YouTube como bloqueo retryable', async () => {
+    const delays: number[] = [];
+    const realSetTimeout = global.setTimeout;
+    const timerSpy = vi.spyOn(global, 'setTimeout').mockImplementation(((
+      callback: (...args: unknown[]) => void,
+      ms?: number,
+      ...args: unknown[]
+    ) => {
+      delays.push(Number(ms));
+      const wait = (TRANSCRIPT_RETRY_DELAYS_MS as readonly number[]).includes(Number(ms))
+        ? 0
+        : ms;
+      return realSetTimeout(callback, wait, ...args);
+    }) as typeof setTimeout);
+
+    const descripcionGenerica =
+      'Disfruta los videos y la música que te encantan, sube contenido original y compártelo con tus amigos, familiares y el resto del mundo en YouTube.';
+    h.transcript.mockResolvedValue([]);
+    const fetchMock = mockYoutubeFetch(
+      `<html><head><meta name="description" content="${descripcionGenerica}"></head><body></body></html>`,
+      ''
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    try {
+      const error = await extractYoutube('https://www.youtube.com/watch?v=abc').catch(
+        (caught: unknown) => caught
+      );
+      expect(error).toBeInstanceOf(NoTranscriptError);
+      expect((error as NoTranscriptError).retryable).toBe(true);
+      expect((error as NoTranscriptError).reason).toBe('bloqueo_probable');
+    } finally {
+      timerSpy.mockRestore();
+    }
+
+    expect(delays).toEqual(expect.arrayContaining([2000, 5000, 10000, 20000]));
+  });
+
+  it('analiza solo la descripción cuando es real y no hay captionTracks', async () => {
+    const descripcionReal = 'Descripción real del video con contenido suficiente. '.repeat(10);
+    h.transcript.mockResolvedValue([]);
+    const fetchMock = mockYoutubeFetch(
+      `<html><head><meta name="description" content="${descripcionReal}"></head><body></body></html>`,
+      ''
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await extractYoutube('https://www.youtube.com/watch?v=abc');
+
+    expect(result.transcriptUsed).toBe(false);
+    expect(result.transcriptMethod).toBeNull();
+    expect(result.text.trim()).toBe(descripcionReal.trim());
   });
 
   it('clasifica como bloqueo_probable si no hay título, descripción ni captionTracks', async () => {

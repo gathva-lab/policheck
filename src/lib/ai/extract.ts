@@ -9,6 +9,12 @@ export const CAPTION_TRACKS_TIMEOUT_MS = 12000;
 export const YOUTUBE_EXTRACTION_BUDGET_MS = 65000;
 export const ARTICLE_EXTRACTION_BUDGET_MS = 20000;
 export const MIN_CONTENT_CHARS = 200;
+// Frases con las que YouTube responde cuando no entrega la página del video:
+// HTTP 200 con la página genérica del sitio en lugar de la del video.
+export const DESCRIPCIONES_GENERICAS_YOUTUBE: readonly string[] = [
+  'Disfruta los videos y la música que te encantan',
+  'Enjoy the videos and music you love',
+];
 // Espera exponencial entre reintentos completos de extracción. Solo se aplica
 // cuando el fallo es transitorio (red o bloqueo de YouTube).
 export const TRANSCRIPT_RETRY_DELAYS_MS = [2000, 5000, 10000, 20000] as const;
@@ -67,6 +73,23 @@ function delay(ms: number): Promise<void> {
 
 export function isYoutubeUrl(url: string): boolean {
   return /(youtube\.com|youtu\.be)/i.test(url);
+}
+
+function normalizarTexto(texto: string): string {
+  return texto
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ');
+}
+
+export function esDescripcionGenerica(description: string): boolean {
+  const normalizada = normalizarTexto(description);
+  if (!normalizada) return false;
+  return DESCRIPCIONES_GENERICAS_YOUTUBE.some((frase) =>
+    normalizada.startsWith(normalizarTexto(frase))
+  );
 }
 
 export function truncateToTokens(text: string, maxChars: number = MAX_INPUT_CHARS): string {
@@ -317,6 +340,7 @@ async function extractYoutubeAttempt(url: string): Promise<YoutubeAttemptResult>
   const pageHtml = await fetchYoutubePage(watchUrl);
   const pageLoaded = pageHtml !== null;
   let captionTracksPresent = false;
+  let descripcionGenerica = false;
 
   if (pageHtml) {
     const $ = cheerio.load(pageHtml);
@@ -324,6 +348,10 @@ async function extractYoutubeAttempt(url: string): Promise<YoutubeAttemptResult>
       $('meta[name="description"]').attr('content')?.trim() ||
       $('meta[property="og:description"]').attr('content')?.trim() ||
       '';
+    // La página genérica trae un meta description por defecto que no describe
+    // al video. Se descarta para que cuenta como ausencia de descripción.
+    descripcionGenerica = esDescripcionGenerica(description);
+    if (descripcionGenerica) description = '';
     captionTracksPresent = parseCaptionTracks(pageHtml).length > 0;
     if (!titleObtained) {
       const pageTitle =
@@ -382,10 +410,12 @@ async function extractYoutubeAttempt(url: string): Promise<YoutubeAttemptResult>
     };
   }
 
-  // Sin título, sin descripción y sin captionTracks: la página no es la de un
-  // video normal. Es bloqueo temporal, no ausencia de subtítulos.
+  // Sin título, sin descripción y sin captionTracks (o directamente la página
+  // genérica de YouTube): la página no es la de un video normal. Es bloqueo
+  // temporal, no ausencia de subtítulos.
   const bloqueoProbable =
-    !titleObtained && description.trim().length === 0 && !captionTracksPresent;
+    descripcionGenerica ||
+    (!titleObtained && description.trim().length === 0 && !captionTracksPresent);
   if (bloqueoProbable) {
     return {
       content: null,
