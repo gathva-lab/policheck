@@ -280,6 +280,67 @@ describe('extractYoutube fallback por captionTracks', () => {
     expect(delays).toEqual(expect.arrayContaining([2000, 5000, 10000, 20000]));
   });
 
+  it('mantiene reintentos si sin_subtitulos ocurre tras haber visto captionTracks', async () => {
+    const delays: number[] = [];
+    const realSetTimeout = global.setTimeout;
+    const timerSpy = vi.spyOn(global, 'setTimeout').mockImplementation(((
+      callback: (...args: unknown[]) => void,
+      ms?: number,
+      ...args: unknown[]
+    ) => {
+      delays.push(Number(ms));
+      const wait = (TRANSCRIPT_RETRY_DELAYS_MS as readonly number[]).includes(Number(ms))
+        ? 0
+        : ms;
+      return realSetTimeout(callback, wait, ...args);
+    }) as typeof setTimeout);
+
+    let paginasServidas = 0;
+    h.transcript.mockResolvedValue([]);
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/oembed')) {
+        return new Response(JSON.stringify({ title: 'Video de prueba' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/timedtext')) {
+        return new Response('error', { status: 500 });
+      }
+      paginasServidas += 1;
+      if (paginasServidas === 1) {
+        return new Response(
+          `<html><head><meta name="description" content="Descripción corta"></head><body>
+            <script>var ytInitialPlayerResponse = {"captions":{"playerCaptionsTracklistRenderer":{
+              "captionTracks":[
+                {"baseUrl":"https://www.youtube.com/api/timedtext?v=abc&lang=es","languageCode":"es"}
+              ],"audioTracks":[]}}};</script>
+          </body></html>`,
+          { status: 200 }
+        );
+      }
+      return new Response(
+        '<html><head><meta name="description" content="Descripción corta"></head><body></body></html>',
+        { status: 200 }
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    try {
+      const error = await extractYoutube('https://www.youtube.com/watch?v=abc').catch(
+        (caught: unknown) => caught
+      );
+      expect(error).toBeInstanceOf(NoTranscriptError);
+      expect((error as NoTranscriptError).retryable).toBe(true);
+      expect((error as NoTranscriptError).reason).toBe('sin_subtitulos');
+    } finally {
+      timerSpy.mockRestore();
+    }
+
+    expect(delays).toEqual(expect.arrayContaining([2000, 5000, 10000, 20000]));
+  });
+
   it('usa el reintento cuando falla youtube-transcript y no hay captionTracks', async () => {
     h.transcript.mockResolvedValueOnce([]).mockResolvedValueOnce([{ text: 'desde reintento' }]);
     const fetchMock = mockYoutubeFetch('<html><head></head><body></body></html>', '');

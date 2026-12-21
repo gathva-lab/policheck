@@ -312,6 +312,7 @@ export async function extractArticle(url: string): Promise<ExtractedContent> {
 interface YoutubeAttemptResult {
   content: ExtractedContent | null;
   error: NoTranscriptError | null;
+  captionTracksPresent: boolean;
 }
 
 async function extractYoutubeAttempt(url: string): Promise<YoutubeAttemptResult> {
@@ -392,6 +393,7 @@ async function extractYoutubeAttempt(url: string): Promise<YoutubeAttemptResult>
         transcriptText,
       },
       error: null,
+      captionTracksPresent,
     };
   }
 
@@ -407,6 +409,7 @@ async function extractYoutubeAttempt(url: string): Promise<YoutubeAttemptResult>
         transcriptMethod: null,
       },
       error: null,
+      captionTracksPresent,
     };
   }
 
@@ -424,6 +427,7 @@ async function extractYoutubeAttempt(url: string): Promise<YoutubeAttemptResult>
         true,
         'bloqueo_probable'
       ),
+      captionTracksPresent,
     };
   }
 
@@ -443,6 +447,7 @@ async function extractYoutubeAttempt(url: string): Promise<YoutubeAttemptResult>
         true,
         'bloqueo_youtube'
       ),
+      captionTracksPresent,
     };
   }
 
@@ -453,20 +458,28 @@ async function extractYoutubeAttempt(url: string): Promise<YoutubeAttemptResult>
       false,
       'sin_subtitulos'
     ),
+    captionTracksPresent,
   };
 }
 
 async function extractYoutubeWithRetries(url: string): Promise<ExtractedContent> {
+  let huboCaptionTracks = false;
   for (let attempt = 0; ; attempt += 1) {
     const result = await extractYoutubeAttempt(url);
     if (result.content) return result.content;
+    huboCaptionTracks = huboCaptionTracks || result.captionTracksPresent;
 
-    const error =
+    let error =
       result.error ??
       new NoTranscriptError(
         'Este video no tiene subtítulos ni descripción con texto suficiente.',
         false
       );
+    // Si en algún intento la página traía pistas de subtítulos y su descarga
+    // falló, un sin_subtitulos posterior es transitorio y conviene reintentar.
+    if (huboCaptionTracks && error.reason === 'sin_subtitulos' && !error.retryable) {
+      error = new NoTranscriptError(error.message, true, 'sin_subtitulos');
+    }
     if (error.retryable && attempt < TRANSCRIPT_RETRY_DELAYS_MS.length) {
       await delay(TRANSCRIPT_RETRY_DELAYS_MS[attempt]);
       continue;
